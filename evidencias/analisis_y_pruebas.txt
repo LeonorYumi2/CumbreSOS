@@ -1,0 +1,21 @@
+flutter analyze (exit 0)
+Analyzing cumbre_sos...
+No issues found! (ran in 6.6s)
+flutter test --reporter expanded (exit 0)
+00:00 +0: loading test/services/acceleration_test.dart
+00:00 +0: test/services/acceleration_test.dart: FallDetector reports gravity-sized acceleration while at rest
+00:00 +1: test/services/acceleration_test.dart: FallDetector does not detect an isolated impact
+00:00 +2: test/services/acceleration_test.dart: FallDetector detects free fall followed by impact within the window
+00:00 +3: test/services/acceleration_test.dart: simulated fall is processed by the same FallDetector
+00:00 +4: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:00 +5: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +6: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +7: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +8: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +9: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +10: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +11: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +12: test/services/weather_service_test.dart: retries a transient weather API error and returns the next response
+00:01 +13: test/services/weather_service_test.dart: returns an error when the weather API response is invalid
+00:01 +14: test/widget_test.dart: home screen offers both expedition roles
+00:03 +15: All tests passed!

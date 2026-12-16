@@ -11,11 +11,11 @@ import '../widgets/expedition_scaffold_chrome.dart';
 import '../widgets/fall_alert_banner.dart';
 import '../widgets/simulator_control_panel.dart';
 
-/// Vista principal del rol Andinista con composición fluida sobre lienzo marfil.
+/// Vista principal del rol Andinista ("Mi ascenso").
 ///
-/// Da protagonismo a la lectura numérica del acelerómetro y su gráfica, integra
-/// visualmente el estado GPS, mantiene el simulador como sección independiente
-/// y conserva la alerta circular de posible caída visible incluso en Chat.
+/// Combina cabecera de expedición en verde pino, instrumento técnico de
+/// acelerómetro, bloque GPS con confirmación real en Supabase, simulador
+/// independiente y alerta circular persistente incluso en Chat.
 class AndinistaView extends StatefulWidget {
   const AndinistaView({
     super.key,
@@ -39,13 +39,12 @@ class _AndinistaViewState extends State<AndinistaView> {
   bool _isConfirmingSafe = false;
   bool _isRequestingGps = false;
 
-  // Buffers puramente visuales (gráfica, deslizador, último envío, no leídos)
+  // Buffers puramente visuales para gráfica, deslizador y mensajes nuevos
   final List<double> _readingHistory = <double>[];
   SensorSource? _lastSource;
   double? _lastRecordedReading;
   double _sliderValue = 9.81;
-  GeoPoint? _lastRecordedLocation;
-  DateTime? _lastLocationSentAt;
+  bool _messagesInitialized = false;
   int _lastSeenMessageCount = 0;
 
   @override
@@ -84,16 +83,10 @@ class _AndinistaViewState extends State<AndinistaView> {
       }
     }
 
-    final currentLoc = _vm.location;
-    if (currentLoc != null && currentLoc != _lastRecordedLocation) {
-      _lastRecordedLocation = currentLoc;
-      if (!_vm.errors.containsKey('savePosition') &&
-          !_vm.errors.containsKey('backend')) {
-        _lastLocationSentAt = DateTime.now();
-      }
-    }
-
-    if (_selectedTab == 1) {
+    if (!_messagesInitialized && _vm.messages.isNotEmpty) {
+      _messagesInitialized = true;
+      _lastSeenMessageCount = _vm.messages.length;
+    } else if (_selectedTab == 1) {
       _lastSeenMessageCount = _vm.messages.length;
     }
   }
@@ -191,15 +184,17 @@ class _AndinistaViewState extends State<AndinistaView> {
           final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
           final navPaddingBottom = MediaQuery.paddingOf(context).bottom;
 
-          final topStatusText = isCountdown
+          final headerStatus = isCountdown
               ? 'Posible caída · ${_vm.secondsLeft}s'
               : _vm.alert == AlertState.confirmed
-              ? 'Alerta de caída enviada'
+              ? (_vm.alertDelivery == AlertDeliveryState.registered
+                    ? 'Alerta registrada'
+                    : 'Caída confirmada')
               : isSimulated
-              ? 'Fuente simulada'
-              : 'Sensor real';
+              ? 'Andinista · Fuente simulada'
+              : 'Andinista · Sensor real';
 
-          final topStatusColor =
+          final headerStatusColor =
               isCountdown || _vm.alert == AlertState.confirmed
               ? AppColors.emergencyRed
               : isSimulated
@@ -210,86 +205,85 @@ class _AndinistaViewState extends State<AndinistaView> {
             value: SystemUiOverlayStyle.dark,
             child: Scaffold(
               backgroundColor: AppColors.ivory,
-            resizeToAvoidBottomInset: true,
-            body: Stack(
-              children: [
-                Column(
-                  children: [
-                    ExpeditionTopBar(
-                      roleLabel: 'Andinista',
-                      onExit: _handleExit,
-                      isExiting: _isExiting,
-                      statusText: topStatusText,
-                      statusAccentColor: topStatusColor,
-                    ),
+              resizeToAvoidBottomInset: true,
+              body: Stack(
+                children: [
+                  Column(
+                    children: [
+                      ExpeditionTopBar(
+                        title: 'Mi ascenso',
+                        statusText: headerStatus,
+                        statusColor: headerStatusColor,
+                        onExit: _handleExit,
+                        isExiting: _isExiting,
+                      ),
 
-                    // Alerta persistente con indicador circular, visible en Monitoreo y Chat
-                    FallAlertBanner(
-                      alertState: _vm.alert,
-                      secondsLeft: _vm.secondsLeft,
-                      onConfirmSafe: _handleConfirmSafe,
-                      isBusy: _isConfirmingSafe,
-                    ),
+                      // Emergencia persistente sobre Monitoreo y Chat
+                      FallAlertBanner(
+                        alertState: _vm.alert,
+                        alertDelivery: _vm.alertDelivery,
+                        secondsLeft: _vm.secondsLeft,
+                        onConfirmSafe: _handleConfirmSafe,
+                        isBusy: _isConfirmingSafe,
+                      ),
 
-                    Expanded(
-                      child: IndexedStack(
-                        index: _selectedTab,
-                        children: [
-                          _buildFluidTelemetryTab(
-                            context,
-                            bottomClearance: 96 + navPaddingBottom,
+                      Expanded(
+                        child: IndexedStack(
+                          index: _selectedTab,
+                          children: [
+                            _buildTelemetryTab(
+                              context,
+                              bottomClearance: 120 + navPaddingBottom,
+                            ),
+                            ChatSection(
+                              currentRole: Role.andinista,
+                              messages: _vm.messages,
+                              onSend: _vm.sendMessage,
+                              bottomReservedHeight: keyboardOpen
+                                  ? 0
+                                  : 86 + navPaddingBottom,
+                              errorMessage:
+                                  _vm.errors['send'] ??
+                                  _vm.errors['messages'] ??
+                                  _vm.errors['backend'],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  if (!keyboardOpen)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ExpeditionFloatingPillNav(
+                        currentIndex: _selectedTab,
+                        onSelected: (index) {
+                          setState(() {
+                            _selectedTab = index;
+                            if (index == 1) {
+                              _messagesInitialized = true;
+                              _lastSeenMessageCount = _vm.messages.length;
+                            }
+                          });
+                        },
+                        items: [
+                          const ExpeditionNavItem(
+                            label: 'Monitoreo',
+                            icon: Icons.sensors_outlined,
+                            activeIcon: Icons.sensors_rounded,
                           ),
-                          ChatSection(
-                            currentRole: Role.andinista,
-                            messages: _vm.messages,
-                            onSend: _vm.sendMessage,
-                            bottomReservedHeight: keyboardOpen
-                                ? 0
-                                : 82 + navPaddingBottom,
-                            errorMessage:
-                                _vm.errors['send'] ??
-                                _vm.errors['messages'] ??
-                                _vm.errors['backend'],
+                          ExpeditionNavItem(
+                            label: 'Chat',
+                            icon: Icons.chat_bubble_outline_rounded,
+                            activeIcon: Icons.chat_bubble_rounded,
+                            badgeCount: unreadChat,
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-
-                // Barra inferior flotante estilo píldora
-                if (!keyboardOpen)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ExpeditionFloatingPillNav(
-                      currentIndex: _selectedTab,
-                      onSelected: (index) {
-                        setState(() {
-                          _selectedTab = index;
-                          if (index == 1) {
-                            _lastSeenMessageCount = _vm.messages.length;
-                          }
-                        });
-                      },
-                      items: [
-                        ExpeditionNavItem(
-                          label: 'Monitoreo',
-                          icon: Icons.sensors_outlined,
-                          activeIcon: Icons.sensors_rounded,
-                          badgeCount: isCountdown ? 1 : 0,
-                          badgeIsAlert: true,
-                        ),
-                        ExpeditionNavItem(
-                          label: 'Chat',
-                          icon: Icons.chat_bubble_outline_rounded,
-                          activeIcon: Icons.chat_bubble_rounded,
-                          badgeCount: unreadChat,
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -299,7 +293,7 @@ class _AndinistaViewState extends State<AndinistaView> {
     );
   }
 
-  Widget _buildFluidTelemetryTab(
+  Widget _buildTelemetryTab(
     BuildContext context, {
     required double bottomClearance,
   }) {
@@ -310,28 +304,29 @@ class _AndinistaViewState extends State<AndinistaView> {
     final sensorError = errors['sensor'];
     final saveEventError = errors['saveEvent'] ?? errors['systemMessage'];
     final point = _vm.location;
+    final confirmedSentAt = _vm.lastLocationSentAt;
     final isSimulated = _vm.source == SensorSource.simulated;
     final isCountdown = _vm.alert == AlertState.countdown;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(20, 10, 20, bottomClearance),
+      padding: EdgeInsets.fromLTRB(18, 14, 18, bottomClearance),
       children: [
         if (backendError != null) ...[
           StateNoticeBanner(
             message: 'Sin conexión con el servidor: $backendError',
             severity: NoticeSeverity.error,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
         if (saveEventError != null) ...[
           StateNoticeBanner(
-            message: 'Error al registrar evento de caída: $saveEventError',
+            message: 'Error al guardar alerta: $saveEventError',
             severity: NoticeSeverity.error,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
 
-        // 1. Protagonista: lectura de acelerómetro y gráfica (Real o Simulada)
+        // 1. Instrumento técnico de acelerómetro (Real o Simulada)
         AccelerometerTelemetryPanel(
           source: _vm.source,
           reading: _vm.reading,
@@ -341,14 +336,14 @@ class _AndinistaViewState extends State<AndinistaView> {
         ),
 
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: 22),
+          padding: EdgeInsets.symmetric(vertical: 18),
           child: Divider(),
         ),
 
-        // 2. Estado de ubicación integrado con fluidez (sin tarjeta pesada)
-        _FluidGpsSection(
+        // 2. Ubicación GPS y confirmación real de escritura
+        _GpsSection(
           location: point,
-          lastSentAt: _lastLocationSentAt,
+          confirmedSentAt: confirmedSentAt,
           locationError: locationError,
           savePositionError: savePositionError,
           isLoading:
@@ -358,11 +353,11 @@ class _AndinistaViewState extends State<AndinistaView> {
         ),
 
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: 22),
+          padding: EdgeInsets.symmetric(vertical: 18),
           child: Divider(),
         ),
 
-        // 3. Sección independiente del simulador
+        // 3. Simulador independiente
         SimulatorControlPanel(
           isSimulated: isSimulated,
           sliderValue: _sliderValue,
@@ -376,10 +371,10 @@ class _AndinistaViewState extends State<AndinistaView> {
   }
 }
 
-class _FluidGpsSection extends StatelessWidget {
-  const _FluidGpsSection({
+class _GpsSection extends StatelessWidget {
+  const _GpsSection({
     required this.location,
-    required this.lastSentAt,
+    required this.confirmedSentAt,
     required this.locationError,
     required this.savePositionError,
     required this.isLoading,
@@ -388,7 +383,7 @@ class _FluidGpsSection extends StatelessWidget {
   });
 
   final GeoPoint? location;
-  final DateTime? lastSentAt;
+  final DateTime? confirmedSentAt;
   final String? locationError;
   final String? savePositionError;
   final bool isLoading;
@@ -411,17 +406,14 @@ class _FluidGpsSection extends StatelessWidget {
         Row(
           children: [
             const Icon(
-              Icons.location_on_outlined,
+              Icons.gps_fixed_rounded,
               size: 19,
               color: AppColors.pineGreen,
             ),
-            const SizedBox(width: 7),
+            const SizedBox(width: 8),
             Text(
               'Ubicación GPS',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: AppColors.inkSecondary,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(width: 10),
             StatusPill(
@@ -429,16 +421,6 @@ class _FluidGpsSection extends StatelessWidget {
               backgroundColor: pillBg,
               foregroundColor: pillFg,
               dotColor: pillFg,
-            ),
-            const Spacer(),
-            TextButton(
-              onPressed: onRetryGps,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text('Actualizar'),
             ),
           ],
         ),
@@ -458,16 +440,16 @@ class _FluidGpsSection extends StatelessWidget {
             severity: NoticeSeverity.warning,
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         if (location == null)
           Row(
             children: [
               if (isLoading && locationError == null) ...[
                 const SizedBox(
-                  width: 15,
-                  height: 15,
+                  width: 18,
+                  height: 18,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
+                    strokeWidth: 2.2,
                     color: AppColors.pineGreen,
                   ),
                 ),
@@ -475,7 +457,7 @@ class _FluidGpsSection extends StatelessWidget {
               ] else ...[
                 const Icon(
                   Icons.location_off_outlined,
-                  size: 18,
+                  size: 20,
                   color: AppColors.inkMuted,
                 ),
                 const SizedBox(width: 8),
@@ -487,9 +469,12 @@ class _FluidGpsSection extends StatelessWidget {
                       : 'Sin ubicación disponible',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.inkSecondary,
-                    fontWeight: FontWeight.w500,
                   ),
                 ),
+              ),
+              TextButton(
+                onPressed: onRetryGps,
+                child: const Text('Actualizar'),
               ),
             ],
           )
@@ -497,30 +482,30 @@ class _FluidGpsSection extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _InlineMetric(
+                child: _GpsMetric(
                   label: 'Latitud',
                   value: location!.latitude.toStringAsFixed(5),
                 ),
               ),
               Container(
                 width: 1,
-                height: 30,
+                height: 34,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 color: AppColors.dividerSubtle,
               ),
               Expanded(
-                child: _InlineMetric(
+                child: _GpsMetric(
                   label: 'Longitud',
                   value: location!.longitude.toStringAsFixed(5),
                 ),
               ),
               Container(
                 width: 1,
-                height: 30,
+                height: 34,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 color: AppColors.dividerSubtle,
               ),
-              _InlineMetric(
+              _GpsMetric(
                 label: 'Precisión',
                 value: '±${location!.accuracy.toStringAsFixed(0)} m',
               ),
@@ -530,30 +515,37 @@ class _FluidGpsSection extends StatelessWidget {
         Row(
           children: [
             const Icon(
-              Icons.schedule_rounded,
-              size: 15,
-              color: AppColors.inkMuted,
+              Icons.cloud_done_outlined,
+              size: 18,
+              color: AppColors.inkSecondary,
             ),
-            const SizedBox(width: 6),
-            Text(
-              'Último envío',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.inkMuted,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                confirmedSentAt != null
+                    ? 'Último envío · ${formatTime(confirmedSentAt!)}'
+                    : 'Sin envíos confirmados',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: confirmedSentAt != null
+                      ? AppColors.pineGreen
+                      : AppColors.inkSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            const Spacer(),
-            Text(
-              lastSentAt != null
-                  ? formatTime(lastSentAt!)
-                  : 'Sin envíos registrados',
-              style: AppTheme.telemetryMono(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: lastSentAt != null
-                    ? AppColors.pineGreen
-                    : AppColors.inkMuted,
+            if (location != null)
+              TextButton(
+                onPressed: onRetryGps,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Actualizar'),
               ),
-            ),
           ],
         ),
       ],
@@ -561,8 +553,8 @@ class _FluidGpsSection extends StatelessWidget {
   }
 }
 
-class _InlineMetric extends StatelessWidget {
-  const _InlineMetric({
+class _GpsMetric extends StatelessWidget {
+  const _GpsMetric({
     required this.label,
     required this.value,
   });
@@ -576,15 +568,7 @@ class _InlineMetric extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontSize: 11.5,
-            color: AppColors.inkMuted,
-          ),
-        ),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -592,7 +576,7 @@ class _InlineMetric extends StatelessWidget {
           child: Text(
             value,
             style: AppTheme.telemetryMono(
-              fontSize: 14.5,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),

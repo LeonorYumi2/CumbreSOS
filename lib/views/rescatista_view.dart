@@ -11,11 +11,12 @@ import '../widgets/expedition_panel.dart';
 import '../widgets/expedition_scaffold_chrome.dart';
 import '../widgets/weather_card.dart';
 
-/// Vista principal del rol Rescatista con experiencia geográfica inmersiva.
+/// Vista principal del rol Rescatista ("Guardia activa").
 ///
-/// El mapa OpenStreetMap ocupa la mayor superficie útil de la pantalla,
-/// acompañado de un panel inferior compacto con última posición, actualización,
-/// clima (temperatura y viento), alertas desplegables y barra inferior flotante.
+/// Comparte la cabecera de expedición en verde pino con el andinista,
+/// presenta el mapa OpenStreetMap delimitado (con marcador, botón Centrar y
+/// atribución OSM) y organiza de forma compacta última posición, clima y
+/// alertas confirmadas (siempre usando `confirmedAlertCount`).
 class RescatistaView extends StatefulWidget {
   const RescatistaView({
     super.key,
@@ -33,10 +34,10 @@ class RescatistaView extends StatefulWidget {
 }
 
 class _RescatistaViewState extends State<RescatistaView> {
-  // Encuadre neutro del corredor andino ecuatoriano cuando aún no hay señal GPS.
-  // No representa ninguna posición del andinista (no se dibuja marcador).
+  // Encuadre neutro del corredor andino ecuatoriano cuando aún no existe señal GPS.
+  // No representa ninguna ubicación del andinista (no se dibuja marcador).
   static const LatLng _neutralAndesViewport = LatLng(-1.15, -78.60);
-  static const double _neutralZoom = 8.2;
+  static const double _neutralZoom = 8.0;
   static const double _trackingZoom = 14.5;
 
   late final SessionViewModel _vm;
@@ -48,7 +49,7 @@ class _RescatistaViewState extends State<RescatistaView> {
   bool _isRefreshingWeather = false;
   bool _mapReady = false;
   bool _hasAutoCenteredOnce = false;
-  bool _alertsExpanded = false;
+  bool _messagesInitialized = false;
   int _lastSeenMessageCount = 0;
 
   GeoPoint? _lastRecordedLocation;
@@ -63,23 +64,26 @@ class _RescatistaViewState extends State<RescatistaView> {
     if (!_vm.active) {
       _vm.start();
     }
-    _syncPositionTimestamp();
+    _syncVisualState();
   }
 
-  void _syncPositionTimestamp() {
+  void _syncVisualState() {
     final loc = _vm.location;
     if (loc != null && loc != _lastRecordedLocation) {
       _lastRecordedLocation = loc;
       _lastPositionReceivedAt = DateTime.now();
     }
+
+    if (!_messagesInitialized && _vm.messages.isNotEmpty) {
+      _messagesInitialized = true;
+      _lastSeenMessageCount = _vm.messages.length;
+    } else if (_selectedTab == 1) {
+      _lastSeenMessageCount = _vm.messages.length;
+    }
   }
 
   void _onViewModelChanged() {
-    _syncPositionTimestamp();
-
-    if (_selectedTab == 1) {
-      _lastSeenMessageCount = _vm.messages.length;
-    }
+    _syncVisualState();
 
     final loc = _vm.location;
     if (loc != null && _mapReady && !_hasAutoCenteredOnce) {
@@ -166,24 +170,21 @@ class _RescatistaViewState extends State<RescatistaView> {
       child: ListenableBuilder(
         listenable: _vm,
         builder: (context, _) {
-          final latestEvent = _vm.events.lastOrNull;
-          final hasConfirmedAlert = latestEvent?.status == 'confirmed';
+          final activeAlert = _vm.activeAlert;
+          final confirmedCount = _vm.confirmedAlertCount;
           final unreadChat = _selectedTab == 1
               ? 0
               : (_vm.messages.length - _lastSeenMessageCount).clamp(0, 99);
-          final confirmedCount = _vm.events
-              .where((e) => e.status == 'confirmed')
-              .length;
           final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
           final navPaddingBottom = MediaQuery.paddingOf(context).bottom;
 
-          final statusText = hasConfirmedAlert
-              ? 'Caída confirmada'
+          final headerStatus = activeAlert != null
+              ? 'Rescatista · Caída confirmada'
               : _vm.location != null
-              ? 'Señal recibida'
-              : 'Esperando señal GPS';
+              ? 'Rescatista · Señal recibida'
+              : 'Rescatista · Esperando GPS';
 
-          final statusColor = hasConfirmedAlert
+          final headerStatusColor = activeAlert != null
               ? AppColors.emergencyRed
               : _vm.location != null
               ? AppColors.pineGreen
@@ -193,105 +194,79 @@ class _RescatistaViewState extends State<RescatistaView> {
             value: SystemUiOverlayStyle.dark,
             child: Scaffold(
               backgroundColor: AppColors.ivory,
-            resizeToAvoidBottomInset: true,
-            body: Stack(
-              children: [
-                IndexedStack(
-                  index: _selectedTab,
-                  children: [
-                    // Pestaña 0: Mapa protagonista a pantalla completa + panel inferior compacto
-                    _buildImmersiveMapExperience(
-                      context,
-                      hasConfirmedAlert: hasConfirmedAlert,
-                      latestEvent: latestEvent,
-                      statusText: statusText,
-                      statusColor: statusColor,
-                      navPaddingBottom: navPaddingBottom,
-                    ),
-
-                    // Pestaña 1: Chat sobre lienzo marfil
-                    Column(
-                      children: [
-                        ExpeditionTopBar(
-                          roleLabel: 'Rescatista',
-                          onExit: _handleExit,
-                          isExiting: _isExiting,
-                          statusText: statusText,
-                          statusAccentColor: statusColor,
-                        ),
-                        if (hasConfirmedAlert && latestEvent != null)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                            child: _CompactRescueAlertBanner(
-                              event: latestEvent,
-                              formattedTime: _formatDateTime(
-                                latestEvent.createdAt,
-                              ),
-                              onLocate:
-                                  latestEvent.latitude != null &&
-                                      latestEvent.longitude != null
-                                  ? () {
-                                      setState(() => _selectedTab = 0);
-                                      _centerOnCoordinates(
-                                        latestEvent.latitude!,
-                                        latestEvent.longitude!,
-                                      );
-                                    }
-                                  : null,
+              resizeToAvoidBottomInset: true,
+              body: Stack(
+                children: [
+                  Column(
+                    children: [
+                      ExpeditionTopBar(
+                        title: 'Guardia activa',
+                        statusText: headerStatus,
+                        statusColor: headerStatusColor,
+                        onExit: _handleExit,
+                        isExiting: _isExiting,
+                      ),
+                      Expanded(
+                        child: IndexedStack(
+                          index: _selectedTab,
+                          children: [
+                            _buildRescueDashboardTab(
+                              context,
+                              activeAlert: activeAlert,
+                              confirmedCount: confirmedCount,
+                              bottomClearance: 88 + navPaddingBottom,
                             ),
-                          ),
-                        Expanded(
-                          child: ChatSection(
-                            currentRole: Role.rescatista,
-                            messages: _vm.messages,
-                            onSend: _vm.sendMessage,
-                            bottomReservedHeight: keyboardOpen
-                                ? 0
-                                : 82 + navPaddingBottom,
-                            errorMessage:
-                                _vm.errors['send'] ??
-                                _vm.errors['messages'] ??
-                                _vm.errors['backend'],
-                          ),
+                            ChatSection(
+                              currentRole: Role.rescatista,
+                              messages: _vm.messages,
+                              onSend: _vm.sendMessage,
+                              bottomReservedHeight: keyboardOpen
+                                  ? 0
+                                  : 86 + navPaddingBottom,
+                              errorMessage:
+                                  _vm.errors['send'] ??
+                                  _vm.errors['messages'] ??
+                                  _vm.errors['backend'],
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                // Barra inferior flotante estilo píldora
-                if (!keyboardOpen)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ExpeditionFloatingPillNav(
-                      currentIndex: _selectedTab,
-                      onSelected: (index) {
-                        setState(() {
-                          _selectedTab = index;
-                          if (index == 1) {
-                            _lastSeenMessageCount = _vm.messages.length;
-                          }
-                        });
-                      },
-                      items: [
-                        ExpeditionNavItem(
-                          label: 'Mapa',
-                          icon: Icons.map_outlined,
-                          activeIcon: Icons.map_rounded,
-                          badgeCount: confirmedCount,
-                          badgeIsAlert: true,
-                        ),
-                        ExpeditionNavItem(
-                          label: 'Chat',
-                          icon: Icons.chat_bubble_outline_rounded,
-                          activeIcon: Icons.chat_bubble_rounded,
-                          badgeCount: unreadChat,
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+
+                  if (!keyboardOpen)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ExpeditionFloatingPillNav(
+                        currentIndex: _selectedTab,
+                        onSelected: (index) {
+                          setState(() {
+                            _selectedTab = index;
+                            if (index == 1) {
+                              _messagesInitialized = true;
+                              _lastSeenMessageCount = _vm.messages.length;
+                            }
+                          });
+                        },
+                        items: [
+                          ExpeditionNavItem(
+                            label: 'Mapa',
+                            icon: Icons.map_outlined,
+                            activeIcon: Icons.map_rounded,
+                            badgeCount: confirmedCount,
+                            badgeIsAlert: true,
+                          ),
+                          ExpeditionNavItem(
+                            label: 'Chat',
+                            icon: Icons.chat_bubble_outline_rounded,
+                            activeIcon: Icons.chat_bubble_rounded,
+                            badgeCount: unreadChat,
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -301,13 +276,11 @@ class _RescatistaViewState extends State<RescatistaView> {
     );
   }
 
-  Widget _buildImmersiveMapExperience(
+  Widget _buildRescueDashboardTab(
     BuildContext context, {
-    required bool hasConfirmedAlert,
-    required FallEvent? latestEvent,
-    required String statusText,
-    required Color statusColor,
-    required double navPaddingBottom,
+    required FallEvent? activeAlert,
+    required int confirmedCount,
+    required double bottomClearance,
   }) {
     final loc = _vm.location;
     final errors = _vm.errors;
@@ -315,368 +288,269 @@ class _RescatistaViewState extends State<RescatistaView> {
     final positionsError = errors['positions'];
     final eventsError = errors['events'];
     final weatherHasError = errors.containsKey('weather');
-    final operationalError = backendError ?? positionsError ?? eventsError;
+
+    // Solo alertas confirmadas (excluye eventos cancelados)
+    final confirmedEvents = _vm.events
+        .where((e) => e.status == 'confirmed')
+        .toList(growable: false)
+        .reversed
+        .toList(growable: false);
+
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final mapHeight = (screenHeight * 0.27).clamp(225.0, 270.0);
 
     final trackPoints = _vm.positions
         .map((p) => LatLng(p.latitude, p.longitude))
         .toList(growable: false);
 
-    return Stack(
+    return ListView(
+      padding: EdgeInsets.fromLTRB(0, 12, 0, bottomClearance),
       children: [
-        // Mapa OpenStreetMap ocupando toda la superficie útil
-        Positioned.fill(
-          child: FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: loc != null
-                  ? LatLng(loc.latitude, loc.longitude)
-                  : _neutralAndesViewport,
-              initialZoom: loc != null ? _trackingZoom : _neutralZoom,
-              onMapReady: () {
-                _mapReady = true;
-                final current = _vm.location;
-                if (current != null && !_hasAutoCenteredOnce) {
-                  _hasAutoCenteredOnce = true;
-                  _mapController.move(
-                    LatLng(current.latitude, current.longitude),
-                    _trackingZoom,
-                  );
-                }
-              },
+        if (backendError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: StateNoticeBanner(
+              message: 'Sin conexión con el servidor: $backendError',
+              severity: NoticeSeverity.error,
             ),
-            children: [
-              widget.tileLayer ??
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.cumbresos.app',
-                  ),
-              if (trackPoints.length > 1)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: trackPoints,
-                      strokeWidth: 3.5,
-                      color: AppColors.pineGreen.withValues(alpha: 0.85),
-                    ),
-                  ],
-                ),
-              if (loc != null)
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: LatLng(loc.latitude, loc.longitude),
-                      width: 52,
-                      height: 52,
-                      alignment: Alignment.center,
-                      child: _MountaineerMarker(isAlert: hasConfirmedAlert),
-                    ),
-                  ],
-                ),
-            ],
           ),
-        ),
-
-        // Cabecera flotante superior y avisos compactos sin obstruir el mapa
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExpeditionTopBar(
-                roleLabel: 'Rescatista',
-                onExit: _handleExit,
-                isExiting: _isExiting,
-                statusText: statusText,
-                statusAccentColor: statusColor,
-                floatingOverlay: true,
-              ),
-              if (hasConfirmedAlert && latestEvent != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-                  child: _CompactRescueAlertBanner(
-                    event: latestEvent,
-                    formattedTime: _formatDateTime(latestEvent.createdAt),
-                    onLocate:
-                        latestEvent.latitude != null &&
-                            latestEvent.longitude != null
-                        ? () => _centerOnCoordinates(
-                            latestEvent.latitude!,
-                            latestEvent.longitude!,
-                          )
-                        : null,
-                  ),
-                ),
-              if (loc == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.graphite.withValues(alpha: 0.84),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.location_searching_rounded,
-                          size: 14,
-                          color: AppColors.ivory,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Sin ubicación del andinista',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontFamily,
-                            color: AppColors.ivory,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+        if (positionsError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: StateNoticeBanner(
+              message: 'Error al recibir posiciones: $positionsError',
+              severity: NoticeSeverity.error,
+            ),
           ),
-        ),
 
-        // Panel inferior compacto + controles del mapa sobre la píldora flotante
-        Positioned(
-          left: 14,
-          right: 14,
-          bottom: 82 + navPaddingBottom,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Fila flotante sobre el panel: atribución OSM + botón Centrar
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
+        if (activeAlert != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: _ActiveFallAlertBanner(
+              event: activeAlert,
+              formattedTime: _formatDateTime(activeAlert.createdAt),
+              onLocate:
+                  activeAlert.latitude != null && activeAlert.longitude != null
+                  ? () => _centerOnCoordinates(
+                      activeAlert.latitude!,
+                      activeAlert.longitude!,
+                    )
+                  : null,
+            ),
+          ),
+
+        // Mapa OpenStreetMap delimitado (no a pantalla completa)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Container(
+            height: mapHeight,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+              border: Border.all(color: AppColors.borderSoft, width: 1.2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: loc != null
+                        ? LatLng(loc.latitude, loc.longitude)
+                        : _neutralAndesViewport,
+                    initialZoom: loc != null ? _trackingZoom : _neutralZoom,
+                    onMapReady: () {
+                      _mapReady = true;
+                      final current = _vm.location;
+                      if (current != null && !_hasAutoCenteredOnce) {
+                        _hasAutoCenteredOnce = true;
+                        _mapController.move(
+                          LatLng(current.latitude, current.longitude),
+                          _trackingZoom,
+                        );
+                      }
+                    },
+                  ),
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.ivory.withValues(alpha: 0.90),
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.graphite.withValues(alpha: 0.12),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
+                    widget.tileLayer ??
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.cumbresos.app',
+                        ),
+                    if (trackPoints.length > 1)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: trackPoints,
+                            strokeWidth: 3.5,
+                            color: AppColors.pineGreen.withValues(alpha: 0.85),
                           ),
                         ],
                       ),
-                      child: const Text(
-                        '© OpenStreetMap',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.inkSecondary,
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: loc != null
-                          ? AppColors.pineGreen
-                          : AppColors.ivory.withValues(alpha: 0.92),
-                      shape: const StadiumBorder(),
-                      elevation: 0,
-                      child: InkWell(
-                        onTap: loc != null ? _centerOnMountaineer : null,
-                        customBorder: const StadiumBorder(),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.radiusPill,
+                    if (loc != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: LatLng(loc.latitude, loc.longitude),
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.center,
+                            child: _MountaineerMarker(
+                              isAlert: activeAlert != null,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.graphite.withValues(
-                                  alpha: 0.2,
-                                ),
-                                blurRadius: 14,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.my_location_rounded,
-                                size: 17,
-                                color: loc != null
-                                    ? AppColors.ivory
-                                    : AppColors.inkMuted,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Centrar',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontFamily,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: loc != null
-                                      ? AppColors.ivory
-                                      : AppColors.inkMuted,
-                                ),
-                              ),
-                            ],
+                        ],
+                      ),
+                  ],
+                ),
+
+                if (loc == null)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    right: 10,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.graphite.withValues(alpha: 0.86),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusPill,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Panel inferior compacto: última posición, actualización, clima y alertas
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.ivory.withValues(alpha: 0.97),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                  border: Border.all(
-                    color: AppColors.surfacePure.withValues(alpha: 0.9),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.graphite.withValues(alpha: 0.16),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Fila 1: Última posición + hora de actualización + acceso a Alertas
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.pin_drop_rounded,
-                                    size: 14,
-                                    color: AppColors.pineGreen,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      _lastPositionReceivedAt != null
-                                          ? 'Posición · ${_formatClock(_lastPositionReceivedAt!)}'
-                                          : 'Última posición',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontSize: 11.5,
-                                            color: AppColors.inkMuted,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                loc != null
-                                    ? '${loc.latitude.toStringAsFixed(5)}, ${loc.longitude.toStringAsFixed(5)}  ·  ±${loc.accuracy.toStringAsFixed(0)} m'
-                                    : 'Sin ubicación recibida',
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.location_searching_rounded,
+                              size: 16,
+                              color: AppColors.ivory,
+                            ),
+                            SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                'Sin ubicación del andinista',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTheme.telemetryMono(
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontFamily,
+                                  color: AppColors.ivory,
                                   fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: loc != null
-                                      ? AppColors.graphite
-                                      : AppColors.inkMuted,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        _AlertsTogglePill(
-                          count: _vm.events.length,
-                          hasConfirmed: hasConfirmedAlert,
-                          isExpanded: _alertsExpanded,
-                          onTap: () {
-                            setState(() => _alertsExpanded = !_alertsExpanded);
-                          },
-                        ),
-                      ],
-                    ),
-
-                    // Error de conexión o streams (compacto sin cubrir el mapa)
-                    if (operationalError != null) ...[
-                      const SizedBox(height: 10),
-                      StateNoticeBanner(
-                        message: operationalError,
-                        severity: NoticeSeverity.error,
                       ),
-                    ],
-
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 11),
-                      child: Divider(),
                     ),
+                  ),
 
-                    // Fila 2: Clima compacto (Temperatura + Viento o error exacto + Reintentar)
-                    WeatherCard(
-                      weather: _vm.weather,
-                      hasError: weatherHasError,
-                      isLoading: _isRefreshingWeather,
-                      hasLocation: loc != null,
-                      onRetry: _handleRefreshWeather,
+                // Atribución OpenStreetMap visible
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
                     ),
-
-                    // Sección desplegable de alertas bajo demanda
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: _alertsExpanded
-                          ? _CompactAlertsList(
-                              events: _vm.events,
-                              formatDateTime: _formatDateTime,
-                              onSelectLocation: (lat, lon) {
-                                setState(() => _alertsExpanded = false);
-                                _centerOnCoordinates(lat, lon);
-                              },
-                            )
-                          : const SizedBox.shrink(),
+                    decoration: BoxDecoration(
+                      color: AppColors.ivory.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ],
+                    child: const Text(
+                      '© OpenStreetMap',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+
+                // Botón Centrar dentro del mapa
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: FilledButton.icon(
+                    onPressed: loc != null ? _centerOnMountaineer : null,
+                    icon: const Icon(Icons.my_location_rounded, size: 18),
+                    label: const Text('Centrar'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.pineGreen,
+                      foregroundColor: AppColors.ivory,
+                      disabledBackgroundColor: AppColors.ivory.withValues(
+                        alpha: 0.9,
+                      ),
+                      disabledForegroundColor: AppColors.inkMuted,
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 7,
+                      ),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Última posición compacta
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: _LastPositionSection(
+            location: loc,
+            receivedAt: _lastPositionReceivedAt,
+            formatClock: _formatClock,
+          ),
+        ),
+
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Divider(),
+        ),
+
+        // Clima horizontal compacto
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: WeatherCard(
+            weather: _vm.weather,
+            hasError: weatherHasError,
+            isLoading: _isRefreshingWeather,
+            hasLocation: loc != null,
+            onRetry: _handleRefreshWeather,
+          ),
+        ),
+
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Divider(),
+        ),
+
+        // Sección exclusiva de alertas confirmadas (contador = confirmedAlertCount)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: _ConfirmedAlertsSection(
+            confirmedEvents: confirmedEvents,
+            confirmedCount: confirmedCount,
+            errorMessage: eventsError,
+            formatDateTime: _formatDateTime,
+            onLocate: _centerOnCoordinates,
           ),
         ),
       ],
@@ -697,8 +571,8 @@ class _MountaineerMarker extends StatelessWidget {
       alignment: Alignment.center,
       children: [
         Container(
-          width: 46,
-          height: 46,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: fillColor.withValues(alpha: 0.22),
@@ -711,13 +585,6 @@ class _MountaineerMarker extends StatelessWidget {
             shape: BoxShape.circle,
             color: fillColor,
             border: Border.all(color: AppColors.surfacePure, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.graphite.withValues(alpha: 0.28),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Icon(
             isAlert ? Icons.priority_high_rounded : Icons.hiking_rounded,
@@ -730,8 +597,8 @@ class _MountaineerMarker extends StatelessWidget {
   }
 }
 
-class _CompactRescueAlertBanner extends StatelessWidget {
-  const _CompactRescueAlertBanner({
+class _ActiveFallAlertBanner extends StatelessWidget {
+  const _ActiveFallAlertBanner({
     required this.event,
     required this.formattedTime,
     required this.onLocate,
@@ -748,13 +615,6 @@ class _CompactRescueAlertBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.emergencyRed,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.emergencyRed.withValues(alpha: 0.28),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -766,24 +626,20 @@ class _CompactRescueAlertBanner extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Caída confirmada del andinista',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  'Caída confirmada',
                   style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
                     color: AppColors.ivory,
-                    fontSize: 13.5,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
                   '${event.source == SensorSource.simulated ? 'Simulada' : 'Real'} · $formattedTime',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
-                    color: AppColors.ivory.withValues(alpha: 0.88),
-                    fontSize: 11.5,
+                    color: AppColors.ivory.withValues(alpha: 0.92),
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -792,19 +648,21 @@ class _CompactRescueAlertBanner extends StatelessWidget {
           ),
           if (onLocate != null) ...[
             const SizedBox(width: 8),
-            TextButton(
+            FilledButton(
               onPressed: onLocate,
-              style: TextButton.styleFrom(
+              style: FilledButton.styleFrom(
                 backgroundColor: AppColors.ivory,
                 foregroundColor: AppColors.emergencyRed,
+                minimumSize: const Size(0, 38),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
+                  horizontal: 13,
                   vertical: 7,
                 ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               child: const Text('Ubicar'),
@@ -816,188 +674,301 @@ class _CompactRescueAlertBanner extends StatelessWidget {
   }
 }
 
-class _AlertsTogglePill extends StatelessWidget {
-  const _AlertsTogglePill({
-    required this.count,
-    required this.hasConfirmed,
-    required this.isExpanded,
-    required this.onTap,
+class _LastPositionSection extends StatelessWidget {
+  const _LastPositionSection({
+    required this.location,
+    required this.receivedAt,
+    required this.formatClock,
   });
 
-  final int count;
-  final bool hasConfirmed;
-  final bool isExpanded;
-  final VoidCallback onTap;
+  final GeoPoint? location;
+  final DateTime? receivedAt;
+  final String Function(DateTime) formatClock;
 
   @override
   Widget build(BuildContext context) {
-    final bg = hasConfirmed ? AppColors.redTint : AppColors.surfaceSoft;
-    final fg = hasConfirmed ? AppColors.emergencyRed : AppColors.graphite;
-
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                hasConfirmed
-                    ? Icons.warning_rounded
-                    : Icons.notifications_none_rounded,
-                size: 15,
-                color: fg,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.pin_drop_outlined,
+              size: 19,
+              color: AppColors.pineGreen,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                'Última posición',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              const SizedBox(width: 5),
+            ),
+            if (receivedAt != null)
               Text(
-                'Alertas ($count)',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  fontSize: 12,
+                formatClock(receivedAt!),
+                style: AppTheme.telemetryMono(
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: fg,
+                  color: AppColors.pineGreen,
                 ),
               ),
-              const SizedBox(width: 2),
-              Icon(
-                isExpanded
-                    ? Icons.keyboard_arrow_down_rounded
-                    : Icons.keyboard_arrow_up_rounded,
-                size: 16,
-                color: fg,
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (location == null)
+          Text(
+            'Aún no se ha recibido ubicación del andinista.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.inkSecondary,
+            ),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: _PositionStat(
+                  label: 'Latitud',
+                  value: location!.latitude.toStringAsFixed(5),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 32,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: AppColors.dividerSubtle,
+              ),
+              Expanded(
+                child: _PositionStat(
+                  label: 'Longitud',
+                  value: location!.longitude.toStringAsFixed(5),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 32,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: AppColors.dividerSubtle,
+              ),
+              _PositionStat(
+                label: 'Precisión',
+                value: '±${location!.accuracy.toStringAsFixed(0)} m',
               ),
             ],
           ),
-        ),
-      ),
+      ],
     );
   }
 }
 
-class _CompactAlertsList extends StatelessWidget {
-  const _CompactAlertsList({
-    required this.events,
-    required this.formatDateTime,
-    required this.onSelectLocation,
+class _PositionStat extends StatelessWidget {
+  const _PositionStat({
+    required this.label,
+    required this.value,
   });
 
-  final List<FallEvent> events;
-  final String Function(DateTime) formatDateTime;
-  final void Function(double lat, double lon) onSelectLocation;
+  final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    final ordered = events.reversed.toList(growable: false);
-
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: AppTheme.telemetryMono(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfirmedAlertsSection extends StatelessWidget {
+  const _ConfirmedAlertsSection({
+    required this.confirmedEvents,
+    required this.confirmedCount,
+    required this.errorMessage,
+    required this.formatDateTime,
+    required this.onLocate,
+  });
+
+  final List<FallEvent> confirmedEvents;
+  final int confirmedCount;
+  final String? errorMessage;
+  final String Function(DateTime) formatDateTime;
+  final void Function(double latitude, double longitude) onLocate;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 11),
-          child: Divider(),
+        Row(
+          children: [
+            Icon(
+              Icons.notifications_active_outlined,
+              size: 19,
+              color: confirmedCount > 0
+                  ? AppColors.emergencyRed
+                  : AppColors.pineGreen,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Alertas confirmadas',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            StatusPill(
+              label: '$confirmedCount',
+              backgroundColor:
+                  confirmedCount > 0 ? AppColors.redTint : AppColors.surfaceSoft,
+              foregroundColor: confirmedCount > 0
+                  ? AppColors.emergencyRed
+                  : AppColors.inkSecondary,
+            ),
+          ],
         ),
-        if (ordered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+        const SizedBox(height: 12),
+        if (errorMessage != null) ...[
+          StateNoticeBanner(
+            message: 'Error al cargar alertas: $errorMessage',
+            severity: NoticeSeverity.error,
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (confirmedEvents.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSoft,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            ),
             child: Row(
               children: [
                 const Icon(
                   Icons.verified_outlined,
-                  size: 17,
+                  size: 19,
                   color: AppColors.pineGreen,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Sin alertas registradas en la sesión actual.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    'Sin alertas confirmadas en la guardia actual.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColors.inkSecondary,
+                    ),
                   ),
                 ),
               ],
             ),
           )
         else
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 170),
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              itemCount: ordered.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final event = ordered[index];
-                final isConfirmed = event.status == 'confirmed';
-                final isSimulated = event.source == SensorSource.simulated;
-                final hasCoords =
-                    event.latitude != null && event.longitude != null;
+          ListView.separated(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: confirmedEvents.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final event = confirmedEvents[index];
+              final isSimulated = event.source == SensorSource.simulated;
+              final hasCoords =
+                  event.latitude != null && event.longitude != null;
 
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.redTint,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  border: Border.all(
+                    color: AppColors.emergencyRed.withValues(alpha: 0.35),
                   ),
-                  decoration: BoxDecoration(
-                    color: isConfirmed
-                        ? AppColors.redTint
-                        : AppColors.surfacePure,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isConfirmed
-                            ? Icons.warning_rounded
-                            : Icons.check_circle_outline_rounded,
-                        size: 18,
-                        color: isConfirmed
-                            ? AppColors.emergencyRed
-                            : AppColors.pineGreen,
-                      ),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              isConfirmed
-                                  ? 'Caída confirmada'
-                                  : 'Alerta cancelada · Estoy bien',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: isConfirmed
-                                        ? AppColors.emergencyRed
-                                        : AppColors.graphite,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              '${isSimulated ? 'Simulada' : 'Real'} · ${formatDateTime(event.createdAt)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.telemetryMono(
-                                fontSize: 11,
-                                color: AppColors.inkMuted,
-                              ),
-                            ),
-                          ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.warning_rounded,
+                          size: 19,
+                          color: AppColors.emergencyRed,
                         ),
-                      ),
-                      if (hasCoords)
-                        TextButton(
-                          onPressed: () => onSelectLocation(
-                            event.latitude!,
-                            event.longitude!,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Caída confirmada',
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: AppColors.emergencyRed,
+                                  fontWeight: FontWeight.w800,
+                                ),
                           ),
+                        ),
+                        StatusPill(
+                          label: isSimulated ? 'Simulada' : 'Real',
+                          backgroundColor: AppColors.surfacePure,
+                          foregroundColor: isSimulated
+                              ? AppColors.coral
+                              : AppColors.pineGreen,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            hasCoords
+                                ? '${event.latitude!.toStringAsFixed(5)}, ${event.longitude!.toStringAsFixed(5)}'
+                                : 'Sin coordenadas registradas',
+                            style: AppTheme.telemetryMono(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.graphite,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          formatDateTime(event.createdAt),
+                          style: AppTheme.telemetryMono(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (hasCoords) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              onLocate(event.latitude!, event.longitude!),
+                          icon: const Icon(
+                            Icons.my_location_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Ver en mapa'),
                           style: TextButton.styleFrom(
+                            foregroundColor: AppColors.emergencyRed,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 4,
@@ -1005,13 +976,13 @@ class _CompactAlertsList extends StatelessWidget {
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: const Text('Ver'),
                         ),
+                      ),
                     ],
-                  ),
-                );
-              },
-            ),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );

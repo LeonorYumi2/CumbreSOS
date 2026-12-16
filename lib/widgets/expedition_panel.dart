@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
 
-/// Etiqueta orgánica tipo píldora para estados y fuente de telemetría.
+/// Indicador compacto y sobrio para fuente de telemetría o estado operativo.
 class StatusPill extends StatelessWidget {
   const StatusPill({
     super.key,
@@ -25,10 +25,10 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         border: borderColor != null
             ? Border.all(color: borderColor!, width: 1)
             : null,
@@ -57,9 +57,8 @@ class StatusPill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: AppTheme.fontFamily,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.1,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
                 color: foregroundColor,
               ),
             ),
@@ -72,7 +71,7 @@ class StatusPill extends StatelessWidget {
 
 enum NoticeSeverity { info, warning, error }
 
-/// Aviso limpio y discreto para errores, advertencias o estados de conexión.
+/// Aviso limpio de alta legibilidad para errores de operación y estados críticos.
 class StateNoticeBanner extends StatelessWidget {
   const StateNoticeBanner({
     super.key,
@@ -101,14 +100,14 @@ class StateNoticeBanner extends StatelessWidget {
         Icons.info_outline_rounded,
       ),
       NoticeSeverity.info => (
-        AppColors.pineTint,
+        AppColors.sageTint,
         AppColors.pineGreen,
         Icons.info_outline_rounded,
       ),
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -116,14 +115,15 @@ class StateNoticeBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 18, color: fg),
+          Icon(icon, size: 19, color: fg),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.graphite,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontSize: 14.5,
                 fontWeight: FontWeight.w600,
+                color: AppColors.graphite,
               ),
             ),
           ),
@@ -133,7 +133,10 @@ class StateNoticeBanner extends StatelessWidget {
               onPressed: onAction,
               style: TextButton.styleFrom(
                 foregroundColor: fg,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),

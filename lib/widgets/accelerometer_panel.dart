@@ -6,10 +6,10 @@ import '../core/theme/app_theme.dart';
 import '../models/session.dart';
 import 'expedition_panel.dart';
 
-/// Bloque protagonista y fluido de lectura de acelerómetro para Real o Simulada.
+/// Instrumento técnico de acelerómetro sobre superficie clara de cartografía alpina.
 ///
-/// Da jerarquía a la magnitud en m/s² y a la gráfica suavizada sin encerrar
-/// cada dato en tarjetas rígidas, manteniendo el indicador permanente de fuente.
+/// Combina lectura numérica grande en grafito, gráfica en verde salvia / bosque
+/// con acentos terracota y el indicador permanente de fuente Real o Simulada.
 class AccelerometerTelemetryPanel extends StatelessWidget {
   const AccelerometerTelemetryPanel({
     super.key,
@@ -30,176 +30,190 @@ class AccelerometerTelemetryPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSimulated = source == SensorSource.simulated;
     final sourceLabel = isSimulated ? 'Simulada' : 'Real';
-    final accentColor = isSimulated ? AppColors.coral : AppColors.pineGreen;
-    final pillBg = isSimulated ? AppColors.coralTint : AppColors.pineTint;
+    final traceColor = isSimulated ? AppColors.coral : AppColors.pineGreen;
+    final fillColor = isSimulated
+        ? AppColors.coral.withValues(alpha: 0.16)
+        : AppColors.sageGreen.withValues(alpha: 0.72);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Cabecera limpia con indicador permanente de fuente
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Acelerómetro',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: AppColors.inkSecondary,
-                  fontWeight: FontWeight.w700,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfacePure,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(
+          color: isSimulated
+              ? AppColors.coral.withValues(alpha: 0.55)
+              : AppColors.borderSoft,
+          width: 1,
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Cabecera instrumental limpia con indicador permanente Real / Simulada
+          Row(
+            children: [
+              const Icon(
+                Icons.sensors_rounded,
+                size: 18,
+                color: AppColors.pineGreen,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Acelerómetro',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-            ),
-            StatusPill(
-              label: sourceLabel,
-              backgroundColor: pillBg,
-              foregroundColor: accentColor,
-              dotColor: accentColor,
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
+              const SizedBox(width: 8),
+              StatusPill(
+                label: sourceLabel,
+                backgroundColor:
+                    isSimulated ? AppColors.coralTint : AppColors.sageGreen,
+                foregroundColor:
+                    isSimulated ? AppColors.coral : AppColors.graphite,
+                dotColor: isSimulated ? AppColors.coral : AppColors.pineGreen,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
 
-        // Lectura numérica protagonista
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+          // Lectura numérica grande + pico reciente con acento terracota
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        reading != null ? reading!.toStringAsFixed(2) : '--',
+                        style: AppTheme.telemetryNumber(
+                          fontSize: 46,
+                          color: reading != null
+                              ? AppColors.graphite
+                              : AppColors.inkMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'm/s²',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: AppColors.inkSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (history.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      reading != null ? reading!.toStringAsFixed(2) : '--',
-                      style: AppTheme.telemetryNumber(
-                        fontSize: 52,
-                        color: reading != null
-                            ? AppColors.graphite
-                            : AppColors.inkMuted,
-                      ),
+                      'Pico',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(height: 1),
                     Text(
-                      'm/s²',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: AppColors.inkSecondary,
+                      '${history.reduce(math.max).toStringAsFixed(1)} m/s²',
+                      style: AppTheme.telemetryMono(
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
+                        color: AppColors.coral,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            if (history.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Pico reciente',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontSize: 11.5,
-                      color: AppColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${history.reduce(math.max).toStringAsFixed(1)} m/s²',
-                    style: AppTheme.telemetryMono(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: accentColor,
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ],
-          ],
-        ),
+          ),
 
-        if (errorMessage != null) ...[
+          if (errorMessage != null) ...[
+            const SizedBox(height: 10),
+            StateNoticeBanner(
+              message: errorMessage!,
+              severity: NoticeSeverity.error,
+            ),
+          ],
+
           const SizedBox(height: 12),
-          StateNoticeBanner(
-            message: errorMessage!,
-            severity: NoticeSeverity.error,
+
+          // Gráfica técnica sobre superficie marfil clara con trazado salvia y detalles terracota
+          Container(
+            height: 124,
+            decoration: BoxDecoration(
+              color: AppColors.ivory,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              border: Border.all(color: AppColors.dividerSubtle),
+            ),
+            padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+            child: history.isEmpty
+                ? Center(
+                    child: isLoading
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: traceColor,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Esperando lecturas del sensor...',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: AppColors.inkSecondary),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            'Sin lecturas registradas todavía',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: AppColors.inkMuted),
+                          ),
+                  )
+                : CustomPaint(
+                    painter: _AlpineInstrumentChartPainter(
+                      samples: history,
+                      lineColor: traceColor,
+                      fillColor: fillColor,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
           ),
         ],
-
-        const SizedBox(height: 16),
-
-        // Gráfica protagonista amplia sobre lienzo suave
-        Container(
-          height: 152,
-          decoration: BoxDecoration(
-            color: AppColors.surfacePure,
-            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.graphite.withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.fromLTRB(12, 14, 14, 12),
-          child: history.isEmpty
-              ? Center(
-                  child: isLoading
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: accentColor,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              'Esperando lecturas del sensor...',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        )
-                      : Text(
-                          'Sin lecturas registradas todavía',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.inkMuted),
-                        ),
-                )
-              : CustomPaint(
-                  painter: _AccelerometerChartPainter(
-                    samples: history,
-                    lineColor: accentColor,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _AccelerometerChartPainter extends CustomPainter {
-  const _AccelerometerChartPainter({
+class _AlpineInstrumentChartPainter extends CustomPainter {
+  const _AlpineInstrumentChartPainter({
     required this.samples,
     required this.lineColor,
+    required this.fillColor,
   });
 
   final List<double> samples;
   final Color lineColor;
+  final Color fillColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (samples.isEmpty || size.width <= 0 || size.height <= 0) return;
 
     const leftAxisWidth = 28.0;
-    const topPad = 6.0;
-    const bottomPad = 6.0;
+    const topPad = 4.0;
+    const bottomPad = 4.0;
     final chartRect = Rect.fromLTWH(
       leftAxisWidth,
       topPad,
@@ -211,13 +225,13 @@ class _AccelerometerChartPainter extends CustomPainter {
     final maxY = math.max(30.0, ((peak / 10).ceil() * 10).toDouble());
 
     final gridPaint = Paint()
-      ..color = AppColors.dividerSubtle.withValues(alpha: 0.8)
-      ..strokeWidth = 0.9;
+      ..color = AppColors.dividerSubtle
+      ..strokeWidth = 1.0;
 
     const labelStyle = TextStyle(
       fontFamily: AppTheme.fontFamily,
-      color: AppColors.inkMuted,
-      fontSize: 10,
+      color: AppColors.inkSecondary,
+      fontSize: 12,
       fontWeight: FontWeight.w600,
       fontFeatures: [FontFeature.tabularFigures()],
     );
@@ -240,10 +254,10 @@ class _AccelerometerChartPainter extends CustomPainter {
       );
     }
 
-    // Referencia sutil de gravedad (~9.8 m/s²)
+    // Referencia técnica de gravedad (~9.8 m/s²) con acento terracota sutil
     final gravityY = chartRect.bottom - (9.8 / maxY) * chartRect.height;
     final gravityPaint = Paint()
-      ..color = AppColors.sageGreen.withValues(alpha: 0.75)
+      ..color = AppColors.coral.withValues(alpha: 0.45)
       ..strokeWidth = 1.1;
     var xCursor = chartRect.left;
     while (xCursor < chartRect.right) {
@@ -255,7 +269,6 @@ class _AccelerometerChartPainter extends CustomPainter {
       xCursor += 9;
     }
 
-    // Puntos normalizados
     final count = samples.length;
     final points = <Offset>[
       for (var i = 0; i < count; i++)
@@ -263,11 +276,11 @@ class _AccelerometerChartPainter extends CustomPainter {
           count == 1
               ? chartRect.right
               : chartRect.left + (i / (count - 1)) * chartRect.width,
-          chartRect.bottom - (samples[i].clamp(0.0, maxY) / maxY) * chartRect.height,
+          chartRect.bottom -
+              (samples[i].clamp(0.0, maxY) / maxY) * chartRect.height,
         ),
     ];
 
-    // Curva orgánica suavizada
     final linePath = Path()..moveTo(points.first.dx, points.first.dy);
     for (var i = 1; i < points.length; i++) {
       final prev = points[i - 1];
@@ -279,7 +292,6 @@ class _AccelerometerChartPainter extends CustomPainter {
       linePath.lineTo(points.last.dx, points.last.dy);
     }
 
-    // Relleno degradado suave bajo la curva
     if (points.length > 1) {
       final fillPath = Path.from(linePath)
         ..lineTo(chartRect.right, chartRect.bottom)
@@ -293,8 +305,8 @@ class _AccelerometerChartPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              lineColor.withValues(alpha: 0.20),
-              lineColor.withValues(alpha: 0.01),
+              fillColor,
+              fillColor.withValues(alpha: 0.04),
             ],
           ).createShader(chartRect),
       );
@@ -310,18 +322,20 @@ class _AccelerometerChartPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Punto activo final con halo sutil
+    // Punto final técnico en terracota para lectura instantánea
     final last = points.last;
     canvas.drawCircle(
       last,
-      7.5,
-      Paint()..color = lineColor.withValues(alpha: 0.18),
+      7.0,
+      Paint()..color = AppColors.coral.withValues(alpha: 0.22),
     );
-    canvas.drawCircle(last, 4.0, Paint()..color = lineColor);
+    canvas.drawCircle(last, 4.0, Paint()..color = AppColors.coral);
   }
 
   @override
-  bool shouldRepaint(covariant _AccelerometerChartPainter oldDelegate) {
-    return oldDelegate.samples != samples || oldDelegate.lineColor != lineColor;
+  bool shouldRepaint(covariant _AlpineInstrumentChartPainter oldDelegate) {
+    return oldDelegate.samples != samples ||
+        oldDelegate.lineColor != lineColor ||
+        oldDelegate.fillColor != fillColor;
   }
 }

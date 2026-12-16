@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 
-/// Marca minimalista original de Cumbre SOS: doble arista andina y baliza coral.
+/// Logotipo oficial de Cumbre SOS renderizado desde el recurso local
+/// `assets/icon/cumbre_sos.png` respetando su proporción 1:1.
 class CumbreBrandMark extends StatelessWidget {
   const CumbreBrandMark({
     super.key,
-    this.size = 38,
+    this.size = 52,
     this.darkSurface = true,
   });
 
@@ -15,78 +16,41 @@ class CumbreBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(size * 0.24);
+
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _CumbreBrandPainter(darkSurface: darkSurface),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color: darkSurface
+                  ? AppColors.borderSoft
+                  : AppColors.ivory.withValues(alpha: 0.26),
+              width: 1,
+            ),
+            boxShadow: darkSurface
+                ? null
+                : [
+                    BoxShadow(
+                      color: AppColors.graphite.withValues(alpha: 0.22),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/icon/cumbre_sos.png',
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            semanticLabel: 'Cumbre SOS',
+          ),
+        ),
       ),
     );
-  }
-}
-
-class _CumbreBrandPainter extends CustomPainter {
-  const _CumbreBrandPainter({required this.darkSurface});
-
-  final bool darkSurface;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    final bgColor = darkSurface ? AppColors.pineGreen : AppColors.ivory;
-    final primaryPeakColor =
-        darkSurface ? AppColors.ivory : AppColors.pineGreen;
-    final secondaryPeakColor = darkSurface
-        ? AppColors.sageGreen.withValues(alpha: 0.55)
-        : AppColors.sageGreen;
-
-    final containerRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, w, h),
-      Radius.circular(w * 0.28),
-    );
-    canvas.drawRRect(containerRect, Paint()..color = bgColor);
-
-    // Cumbre secundaria en salvia (Chimborazo)
-    final backPeak = Path()
-      ..moveTo(w * 0.16, h * 0.74)
-      ..lineTo(w * 0.62, h * 0.36)
-      ..lineTo(w * 0.86, h * 0.74)
-      ..close();
-    canvas.drawPath(backPeak, Paint()..color = secondaryPeakColor);
-
-    // Cumbre principal limpia (Cotopaxi)
-    final frontPeak = Path()
-      ..moveTo(w * 0.14, h * 0.74)
-      ..lineTo(w * 0.44, h * 0.28)
-      ..lineTo(w * 0.72, h * 0.74)
-      ..close();
-    canvas.drawPath(frontPeak, Paint()..color = primaryPeakColor);
-
-    // Faceta sutil de luz
-    final facet = Path()
-      ..moveTo(w * 0.44, h * 0.28)
-      ..lineTo(w * 0.54, h * 0.74)
-      ..lineTo(w * 0.72, h * 0.74)
-      ..close();
-    canvas.drawPath(
-      facet,
-      Paint()
-        ..color = (darkSurface ? AppColors.sageGreen : AppColors.pineGreen)
-            .withValues(alpha: 0.26),
-    );
-
-    // Baliza coral de expedición
-    canvas.drawCircle(
-      Offset(w * 0.73, h * 0.27),
-      w * 0.105,
-      Paint()..color = AppColors.coral,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _CumbreBrandPainter oldDelegate) {
-    return oldDelegate.darkSurface != darkSurface;
   }
 }

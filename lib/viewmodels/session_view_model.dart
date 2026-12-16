@@ -10,6 +10,8 @@ import '../services/location_service.dart';
 import '../services/weather_service.dart';
 export '../models/session.dart';
 
+enum AlertDeliveryState { idle, pending, sending, registered, error }
+
 class SessionViewModel extends ChangeNotifier {
   SessionViewModel({
     required this.role,
@@ -35,7 +37,7 @@ class SessionViewModel extends ChangeNotifier {
   final _elapsed = Stopwatch();
   bool _active = false, _disposed = false, _locating = false, _fetching = false;
   Future<void>? _closing;
-  final _pendingWrites = <Future<void>>{};
+  final _pendingWrites = <Future<bool>>{};
   final _errors = <String, String>{};
   List<GeoPoint> _positions = const [];
   List<ChatMessage> _messages = const [];
@@ -46,6 +48,19 @@ class SessionViewModel extends ChangeNotifier {
   double? _reading;
   AlertState _alert = AlertState.idle;
   int _seconds = 0;
+  DateTime? _lastLocationSentAt;
+  AlertDeliveryState _delivery = AlertDeliveryState.idle;
+  int _resolution = 0;
+
+  DateTime? get lastLocationSentAt => _lastLocationSentAt;
+  AlertDeliveryState get alertDelivery => _delivery;
+  FallEvent? get activeAlert {
+    final latest = events.lastOrNull;
+    return latest?.status == 'confirmed' ? latest : null;
+  }
+
+  int get confirmedAlertCount =>
+      events.where((event) => event.status == 'confirmed').length;
 
   bool get active => _active;
   bool get _climber => active && role == Role.andinista;
@@ -71,18 +86,20 @@ class SessionViewModel extends ChangeNotifier {
     _update();
   }
 
-  Future<void> _run(String key, Future<void> Function() operation) async {
-    if (!active) return;
+  Future<bool> _run(String key, Future<void> Function() operation) async {
+    if (!active) return false;
     try {
       await operation();
       if (_errors.remove(key) != null) _update();
+      return true;
     } catch (e) {
       _error(key, e);
+      return false;
     }
   }
 
   // No cerrar el cliente hasta terminar las escrituras ya iniciadas.
-  Future<void> _write(String key, Future<void> Function() operation) {
+  Future<bool> _write(String key, Future<void> Function() operation) {
     final pending = _run(key, operation);
     _pendingWrites.add(pending);
     return pending.whenComplete(() => _pendingWrites.remove(pending));
@@ -143,10 +160,23 @@ class SessionViewModel extends ChangeNotifier {
       if (weather == null) unawaited(refreshWeather());
       final backend = _repo;
       if (backend != null) {
-        unawaited(_write('savePosition', () => backend.savePosition(point)));
+        unawaited(_publishPosition(backend, point));
       }
     });
     _locating = false;
+  }
+
+  Future<void> _publishPosition(
+    SessionRepository backend,
+    GeoPoint point,
+  ) async {
+    final saved = await _write(
+      'savePosition',
+      () => backend.savePosition(point),
+    );
+    if (!saved || !_climber) return;
+    _lastLocationSentAt = DateTime.now();
+    _update();
   }
 
   Future<void> refreshWeather() async {
@@ -166,10 +196,10 @@ class SessionViewModel extends ChangeNotifier {
     _fetching = false;
   }
 
-  Future<void> sendMessage(String body) async {
+  Future<bool> sendMessage(String body) async {
     final backend = _repo;
-    if (body.trim().isEmpty || backend == null) return;
-    await _write('send', () => backend.send(role.name, body.trim()));
+    if (body.trim().isEmpty || backend == null) return false;
+    return _write('send', () => backend.send(role.name, body.trim()));
   }
 
   void changeSource(SensorSource value) {
@@ -218,6 +248,10 @@ class SessionViewModel extends ChangeNotifier {
 
   static const _limit = Duration(seconds: 20);
   void _beginCountdown() {
+    _resolution++;
+    _delivery = AlertDeliveryState.pending;
+    _errors.remove('saveEvent');
+    _errors.remove('systemMessage');
     _alert = AlertState.countdown;
     _seconds = _limit.inSeconds;
     _elapsed
@@ -248,21 +282,25 @@ class SessionViewModel extends ChangeNotifier {
         ? 'El andinista está bien'
         : '¡Alerta! Caída confirmada del andinista. Se requiere asistencia.';
     final backend = _repo;
-    final writes = _saveResolution(backend, event, body);
-    _update();
-    await writes;
-  }
-
-  Future<void> _saveResolution(
-    SessionRepository? backend,
-    FallEvent event,
-    String body,
-  ) async {
-    if (backend == null) return;
-    await Future.wait([
+    if (backend == null) {
+      _delivery = AlertDeliveryState.error;
+      _update();
+      return;
+    }
+    final current = _resolution;
+    _delivery = AlertDeliveryState.sending;
+    final writes = Future.wait([
       _write('saveEvent', () => backend.saveEvent(event)),
       _write('systemMessage', () => backend.send('sistema', body)),
     ]);
+    _update();
+    final results = await writes;
+    // Una respuesta tardía no debe resolver otra cuenta regresiva.
+    if (!_climber || current != _resolution) return;
+    _delivery = results.every((ok) => ok)
+        ? AlertDeliveryState.registered
+        : AlertDeliveryState.error;
+    _update();
   }
 
   void _stopCountdown() {
@@ -279,6 +317,7 @@ class SessionViewModel extends ChangeNotifier {
     _tracking?.cancel();
     _stopCountdown();
     _alert = AlertState.idle;
+    _delivery = AlertDeliveryState.idle;
     _climate.dispose();
     final cancellations = [
       if (_samples != null) _samples!.cancel(),

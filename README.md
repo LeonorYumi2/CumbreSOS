@@ -6,16 +6,13 @@ andinista y rescatista, lectura y simulación de acelerómetro, detección de
 posible caída, confirmación/alerta, seguimiento de ubicación, consulta del
 clima e intercambio de eventos y mensajes.
 
-> **Estado de verificación:** hay lógica, interfaz y pruebas automatizadas en el
-> repositorio. `flutter analyze` y `flutter test` pasaron en la revisión actual.
-> Las pruebas manuales de aceptación aún están pendientes; en particular, la
-> mensajería en tiempo real debe verificarse con dos dispositivos reales.
-> Consulte [`verificacion.md`](verificacion.md); no se presentan resultados ni
-> capturas manuales que no se hayan obtenido.
+La [matriz de aceptación](verificacion.md) reúne los 12 escenarios y sus
+evidencias. Se comprobó la integración con Supabase real y un emulador
+Android. El acelerómetro físico y el chat entre dos teléfonos siguen pendientes.
 
 ## Tecnologías y servicios
 
-- **Flutter y Dart:** aplicación multiplataforma y lenguaje de la lógica.
+- **Flutter y Dart:** permiten compartir modelos, lógica y pruebas entre plataformas y reconstruir las vistas al cambiar el estado.
 - **Supabase (`supabase_flutter`):** persistencia y streams de eventos,
   posiciones y mensajes. Su nivel gratuito reduce el costo de un prototipo
   académico de bajo tráfico; cuotas, condiciones y disponibilidad pueden
@@ -25,14 +22,13 @@ clima e intercambio de eventos y mensajes.
   comercial para la demostración. Las teselas públicas están sujetas a su
   política de uso y requieren atribución; no son un servicio ilimitado ni con
   SLA.
-- **Geolocator:** acceso a ubicación, sujeto al permiso y a la disponibilidad
-  de GPS del dispositivo.
-- **sensors_plus:** lecturas del acelerómetro físico.
+- **Geolocator:** unifica los permisos y las lecturas de posición y precisión del dispositivo.
+- **sensors_plus:** expone el acelerómetro con gravedad, necesario para distinguir el reposo de la caída libre.
 - **Open-Meteo (`http`):** clima actual sin clave para el uso gratuito
   compatible con sus condiciones; el cliente reintenta errores transitorios y
   limita los intentos. Revise las condiciones de uso y atribución del proveedor
   antes de distribuir la aplicación.
-- **UUID (`uuid`):** identificadores de eventos.
+- **UUID (`uuid`):** genera identificadores de eventos antes de insertar cada registro.
 
 El uso de planes gratuitos reduce el costo de desarrollo y demostración, no
 elimina límites, requisitos de red, atribución, privacidad ni la necesidad de
@@ -80,38 +76,52 @@ seguimiento al cerrarse.
 
 ## Configuración de Supabase
 
-1. Cree un proyecto Supabase. El repositorio espera estas tablas, con `id` como
-   clave primaria y `created_at` ordenable:
-   - `positions`: `id` (UUID con valor predeterminado),
-     `created_at` (timestamp con valor predeterminado), `latitude`,
-     `longitude`, `accuracy`.
-   - `messages`: `id` (UUID con valor predeterminado), `created_at` (timestamp
-     con valor predeterminado), `sender`, `body`.
-   - `fall_events`: `id` (UUID), `created_at` (timestamp), `source`, `status`,
-     `latitude` y `longitude` (coordenadas opcionales).
-2. Habilite Realtime para las tres tablas. Configure RLS y políticas de lectura
-   e inserción de acuerdo con la identidad/autorización que vaya a usar; el
-   cliente anon no debe recibir acceso amplio a datos personales en una
-   publicación real.
-3. Obtenga la **URL del proyecto** y la **clave pública `anon`/publishable**.
-   Son valores de cliente, no sustituyen las políticas RLS.
-4. La aplicación valida que la URL use HTTPS y que la clave tenga formato de
-   clave pública (`sb_publishable_` o JWT con `role: anon`). No incluya
-   contraseñas, claves privadas ni `service_role` en la app, el
-   repositorio, capturas o argumentos guardados en scripts. `service_role`
-   omite RLS y solo debe usarse en un entorno de servidor seguro.
-5. Proporcione los valores al ejecutar mediante `--dart-define`:
+Para la demostración con el proyecto existente, conserve sus tablas y políticas.
+El cliente usa los siguientes campos de PostgreSQL.
+
+| Tabla | Campos |
+|---|---|
+| `positions` | `id` numérico generado, `latitude`, `longitude`, `accuracy`, `created_at` |
+| `messages` | `id` numérico generado, `sender`, `body`, `created_at` |
+| `fall_events` | `id` UUID, `status`, `source`, `latitude`, `longitude`, `created_at` |
+
+1. Confirme que cada tabla tenga `id` como clave primaria y esté incluida en
+   la publicación `supabase_realtime`. El servidor genera la fecha de posiciones
+   y mensajes. El cliente envía la fecha UTC y el UUID de cada caída.
+2. El cliente público requiere lectura e inserción en las tres tablas.
+   Revise los permisos y las políticas RLS en un entorno académico aislado.
+   [schema.sql](schema.sql) es una referencia para una base vacía reconstruida
+   con los campos observados. No se ejecutó sobre el proyecto ni reproduce sus
+   políticas. Deja RLS habilitado sin políticas públicas. Una base nueva requiere
+   configurar el acceso antes de usarla.
+3. Cree el archivo local a partir de la plantilla solo si todavía no existe.
 
 ```powershell
-flutter run `
-  --dart-define=SUPABASE_URL=https://<proyecto>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<clave-publica>
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-En CI, use variables/secretos protegidos para no registrar valores sensibles.
-No se deben confundir los valores de cliente con credenciales secretas; si una
-clave pública se incluye en una captura, oculte identificadores del proyecto
-cuando el contexto académico así lo requiera.
+4. Complete `SUPABASE_URL` con la URL HTTPS del proyecto y
+   `SUPABASE_ANON_KEY` con la clave pública publishable o anon.
+   El archivo se inyecta al compilar. Tras cambiarlo, detenga la aplicación
+   y vuelva a ejecutarla con el argumento indicado abajo.
+   `.env` está excluido de Git. Los valores incluidos en una app compilada
+   pueden recuperarse. Nunca incorpore claves secretas o `service_role`.
+
+## Limitaciones del prototipo académico
+
+Los roles se seleccionan en el dispositivo sin Supabase Auth. Cualquier
+cliente con acceso puede declarar un remitente. La aplicación no verifica
+identidades ni separa expediciones. Todas las sesiones comparten los datos
+y cada flujo carga hasta 500 filas recientes. Use únicamente ubicaciones
+y mensajes de prueba. Una instalación pública requeriría autenticación,
+autorización por expedición, políticas RLS y controles sobre datos sensibles.
+
+La aplicación necesita red para sincronizar. Las escrituras de evento y mensaje
+son independientes y pueden fallar parcialmente. El registro en Supabase no
+acredita que un rescatista haya leído la alerta. El seguimiento requiere una
+sesión activa y permisos. No se garantiza ejecución en segundo plano ni con
+la aplicación cerrada. El detector usa umbrales experimentales y puede
+producir falsas alarmas o pasar por alto una caída.
 
 ## Ejecutar y verificar
 
@@ -123,7 +133,7 @@ sensores, ubicación y permisos.
 flutter pub get
 flutter analyze
 flutter test
-flutter run
+flutter run --dart-define-from-file=.env
 ```
 
 Las pruebas automatizadas cubren el detector, simulador, cuenta regresiva,
@@ -136,9 +146,7 @@ resultados realmente observados en [`verificacion.md`](verificacion.md).
 
 ```powershell
 flutter pub get
-flutter build apk --release `
-  --dart-define=SUPABASE_URL=https://<proyecto>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<clave-publica>
+flutter build apk --release --dart-define-from-file=.env
 ```
 
 El APK se genera en `build/app/outputs/flutter-apk/app-release.apk`. En la
@@ -149,6 +157,8 @@ repositorio y proteja sus credenciales.
 
 ## Evidencias
 
-Guarde capturas reales, con datos personales y coordenadas sensibles ocultos,
-en [`evidencias/README.md`](evidencias/README.md). No añada capturas simuladas
-ni imágenes de ejemplo como si fueran resultados de ejecución.
+Consulte [la matriz](verificacion.md), [el registro de integración](evidencias/integracion.md)
+y [los resultados por prueba](evidencias/pruebas_por_caso.txt). Las imágenes
+`ui_*.png` corresponden a la revisión visual de Antigravity. Las capturas
+numeradas documentan las comprobaciones posteriores en Android. Las capturas
+del mismo chat en roles diferentes se tomaron en un único emulador.

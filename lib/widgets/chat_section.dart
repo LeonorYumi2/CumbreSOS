@@ -5,10 +5,11 @@ import '../core/theme/app_theme.dart';
 import '../models/session.dart';
 import 'expedition_panel.dart';
 
-/// Chat cronológico refinado compartido entre andinista y rescatista.
+/// Chat cronológico compartido entre andinista y rescatista.
 ///
-/// Separa visualmente mensajes propios, recibidos y avisos discretos del sistema,
-/// manteniendo comportamiento limpio del teclado y espacio para la navegación flotante.
+/// Conserva el borrador si el envío falla (`onSend` devuelve `false`),
+/// refuerza el tamaño tipográfico y distingue con sobriedad los mensajes
+/// del sistema.
 class ChatSection extends StatefulWidget {
   const ChatSection({
     super.key,
@@ -22,11 +23,11 @@ class ChatSection extends StatefulWidget {
 
   final Role currentRole;
   final List<ChatMessage> messages;
-  final Future<void> Function(String body) onSend;
+  final Future<bool> Function(String body) onSend;
   final bool isSending;
   final String? errorMessage;
 
-  /// Espacio reservado inferior cuando hay barra de navegación flotante visible.
+  /// Espacio inferior reservado para la barra de navegación flotante.
   final double bottomReservedHeight;
 
   @override
@@ -62,8 +63,8 @@ class _ChatSectionState extends State<ChatSection> {
     if (text.isEmpty || _sendingLocal || widget.isSending) return;
     setState(() => _sendingLocal = true);
     try {
-      await widget.onSend(text);
-      if (mounted) {
+      final sent = await widget.onSend(text);
+      if (mounted && sent && _inputController.text.trim() == text) {
         _inputController.clear();
         _scrollToBottom();
       }
@@ -89,7 +90,7 @@ class _ChatSectionState extends State<ChatSection> {
       children: [
         if (widget.errorMessage != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
             child: StateNoticeBanner(
               message: widget.errorMessage!,
               severity: NoticeSeverity.error,
@@ -100,9 +101,9 @@ class _ChatSectionState extends State<ChatSection> {
               ? _EmptyChatState(role: widget.currentRole)
               : ListView.separated(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                   itemCount: widget.messages.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final msg = widget.messages[index];
                     final prevSender = index > 0
@@ -117,11 +118,16 @@ class _ChatSectionState extends State<ChatSection> {
                 ),
         ),
         Container(
-          color: AppColors.ivory,
+          decoration: const BoxDecoration(
+            color: AppColors.ivory,
+            border: Border(
+              top: BorderSide(color: AppColors.dividerSubtle, width: 1),
+            ),
+          ),
           padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
+            18,
+            10,
+            18,
             10 + widget.bottomReservedHeight,
           ),
           child: Row(
@@ -134,39 +140,39 @@ class _ChatSectionState extends State<ChatSection> {
                   maxLines: 3,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _handleSubmit(),
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: Theme.of(context).textTheme.bodyLarge,
                   decoration: const InputDecoration(
                     hintText: 'Escribe un mensaje...',
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 18,
-                      vertical: 12,
+                      vertical: 13,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 10),
               SizedBox(
-                height: 48,
-                width: 48,
+                height: 50,
+                width: 50,
                 child: FilledButton(
                   onPressed: busy ? null : _handleSubmit,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.pineGreen,
                     foregroundColor: AppColors.ivory,
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(48, 48),
+                    minimumSize: const Size(50, 50),
                     shape: const CircleBorder(),
                   ),
                   child: busy
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                          width: 20,
+                          height: 20,
                           child: CircularProgressIndicator(
-                            strokeWidth: 2,
+                            strokeWidth: 2.2,
                             color: AppColors.ivory,
                           ),
                         )
-                      : const Icon(Icons.arrow_upward_rounded, size: 22),
+                      : const Icon(Icons.arrow_upward_rounded, size: 24),
                 ),
               ),
             ],
@@ -203,15 +209,15 @@ class _EmptyChatState extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 52,
-                    height: 52,
+                    width: 56,
+                    height: 56,
                     decoration: const BoxDecoration(
                       color: AppColors.sageTint,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.chat_bubble_outline_rounded,
-                      size: 24,
+                      size: 26,
                       color: AppColors.pineGreen,
                     ),
                   ),
@@ -220,13 +226,15 @@ class _EmptyChatState extends StatelessWidget {
                     'Sin mensajes todavía',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 280),
+                    constraints: const BoxConstraints(maxWidth: 300),
                     child: Text(
-                      'Coordina directamente con $counterpart. Los avisos del sistema aparecerán aquí.',
+                      'Comunícate directamente con $counterpart. Los avisos del sistema también aparecerán aquí.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.inkSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -287,7 +295,7 @@ class _MessageTile extends StatelessWidget {
       return Center(
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             color: isCritical ? AppColors.redTint : AppColors.surfaceSoft,
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -300,17 +308,17 @@ class _MessageTile extends StatelessWidget {
                 isCritical
                     ? Icons.warning_amber_rounded
                     : Icons.check_circle_outline_rounded,
-                size: 15,
+                size: 17,
                 color: isCritical ? AppColors.emergencyRed : AppColors.pineGreen,
               ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  '${message.body}  ·  ${_formatTime(message.createdAt)}',
+                  '${message.body} · ${_formatTime(message.createdAt)}',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                     color: isCritical
                         ? AppColors.emergencyRed
@@ -330,13 +338,11 @@ class _MessageTile extends StatelessWidget {
       children: [
         if (showSenderHeader && !_isMine)
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 4),
+            padding: const EdgeInsets.only(left: 4, bottom: 5),
             child: Text(
               _senderDisplay,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: AppColors.inkMuted,
               ),
             ),
           ),
@@ -344,21 +350,24 @@ class _MessageTile extends StatelessWidget {
           alignment: _isMine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+              maxWidth: MediaQuery.sizeOf(context).width * 0.80,
             ),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(15, 11, 15, 10),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 9),
               decoration: BoxDecoration(
-                color: _isMine ? AppColors.pineGreen : AppColors.surfacePure,
+                color: _isMine ? AppColors.sageGreen : AppColors.surfacePure,
                 borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(18),
-                  topRight: const Radius.circular(18),
-                  bottomLeft: Radius.circular(_isMine ? 18 : 5),
-                  bottomRight: Radius.circular(_isMine ? 5 : 18),
+                  topLeft: const Radius.circular(12),
+                  topRight: const Radius.circular(12),
+                  bottomLeft: Radius.circular(_isMine ? 12 : 4),
+                  bottomRight: Radius.circular(_isMine ? 4 : 12),
                 ),
-                border: _isMine
-                    ? null
-                    : Border.all(color: AppColors.dividerSubtle, width: 1),
+                border: Border.all(
+                  color: _isMine
+                      ? AppColors.borderSoft
+                      : AppColors.dividerSubtle,
+                  width: 1,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: _isMine
@@ -367,23 +376,21 @@ class _MessageTile extends StatelessWidget {
                 children: [
                   Text(
                     message.body,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: AppTheme.fontFamily,
-                      fontSize: 14.5,
+                      fontSize: 15.5,
                       height: 1.4,
                       fontWeight: FontWeight.w500,
-                      color: _isMine ? AppColors.ivory : AppColors.graphite,
+                      color: AppColors.graphite,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     _formatTime(message.createdAt),
                     style: AppTheme.telemetryMono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: _isMine
-                          ? AppColors.inkOnDarkMuted
-                          : AppColors.inkMuted,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.inkSecondary,
                     ),
                   ),
                 ],
