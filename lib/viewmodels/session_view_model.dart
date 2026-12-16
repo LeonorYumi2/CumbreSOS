@@ -35,6 +35,7 @@ class SessionViewModel extends ChangeNotifier {
   final _elapsed = Stopwatch();
   bool _active = false, _disposed = false, _locating = false, _fetching = false;
   Future<void>? _closing;
+  final _pendingWrites = <Future<void>>{};
   final _errors = <String, String>{};
   List<GeoPoint> _positions = const [];
   List<ChatMessage> _messages = const [];
@@ -78,6 +79,13 @@ class SessionViewModel extends ChangeNotifier {
     } catch (e) {
       _error(key, e);
     }
+  }
+
+  // No cerrar el cliente hasta terminar las escrituras ya iniciadas.
+  Future<void> _write(String key, Future<void> Function() operation) {
+    final pending = _run(key, operation);
+    _pendingWrites.add(pending);
+    return pending.whenComplete(() => _pendingWrites.remove(pending));
   }
 
   void _listen<T>(
@@ -135,7 +143,7 @@ class SessionViewModel extends ChangeNotifier {
       if (weather == null) unawaited(refreshWeather());
       final backend = _repo;
       if (backend != null) {
-        unawaited(_run('savePosition', () => backend.savePosition(point)));
+        unawaited(_write('savePosition', () => backend.savePosition(point)));
       }
     });
     _locating = false;
@@ -161,7 +169,7 @@ class SessionViewModel extends ChangeNotifier {
   Future<void> sendMessage(String body) async {
     final backend = _repo;
     if (body.trim().isEmpty || backend == null) return;
-    await _run('send', () => backend.send(role.name, body.trim()));
+    await _write('send', () => backend.send(role.name, body.trim()));
   }
 
   void changeSource(SensorSource value) {
@@ -252,8 +260,8 @@ class SessionViewModel extends ChangeNotifier {
   ) async {
     if (backend == null) return;
     await Future.wait([
-      _run('saveEvent', () => backend.saveEvent(event)),
-      _run('systemMessage', () => backend.send('sistema', body)),
+      _write('saveEvent', () => backend.saveEvent(event)),
+      _write('systemMessage', () => backend.send('sistema', body)),
     ]);
   }
 
@@ -278,7 +286,7 @@ class SessionViewModel extends ChangeNotifier {
     ];
     _simulation.dispose();
     try {
-      await Future.wait(cancellations);
+      await Future.wait([...cancellations, ..._pendingWrites]);
     } finally {
       await _repo?.close();
     }

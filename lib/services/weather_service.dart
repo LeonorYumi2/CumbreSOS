@@ -9,6 +9,26 @@ class WeatherService {
   WeatherService({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
   final _closed = Completer<void>();
+  Future<http.Response> _request(Uri uri) async {
+    final result = Completer<http.Response>();
+    final timeout = Timer(const Duration(seconds: 6), () {
+      result.completeError(
+        TimeoutException('Tiempo de espera del clima agotado'),
+      );
+    });
+    try {
+      final response = await Future.any<Object?>([
+        _client.get(uri),
+        result.future,
+        _closed.future,
+      ]);
+      if (response is! http.Response) throw StateError('Servicio cerrado');
+      return response;
+    } finally {
+      timeout.cancel();
+    }
+  }
+
   Future<Weather> fetch(GeoPoint point) async {
     final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
       'latitude': point.latitude.toString(),
@@ -17,9 +37,7 @@ class WeatherService {
     });
     for (var attempt = 1; !_closed.isCompleted; attempt++) {
       try {
-        final response = await _client
-            .get(uri)
-            .timeout(const Duration(seconds: 6));
+        final response = await _request(uri);
         if (response.statusCode != 200) {
           if (response.statusCode >= 500 || response.statusCode == 429) {
             throw http.ClientException(

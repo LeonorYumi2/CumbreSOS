@@ -1,94 +1,106 @@
 # Cumbre SOS
 
 Cumbre SOS es una aplicación móvil Flutter para apoyar la seguridad de
-andinistas y la coordinación con rescatistas. El flujo previsto incluye
-detección de una posible caída, confirmación de seguridad, alerta, seguimiento
-de ubicación, consulta del clima y mensajería.
+andinistas y la coordinación con rescatistas. La aplicación ofrece roles de
+andinista y rescatista, lectura y simulación de acelerómetro, detección de
+posible caída, confirmación/alerta, seguimiento de ubicación, consulta del
+clima e intercambio de eventos y mensajes.
 
-> **Estado del repositorio:** la configuración declara las dependencias de la
-> aplicación, pero la lógica y la interfaz aún no están integradas en este
-> árbol. El único contrato disponible es
-> [`lib/core/integration_contract.md`](lib/core/integration_contract.md).
-> Las descripciones de arquitectura y comportamiento de abajo documentan el
-> diseño acordado; no son evidencia de que esas funciones estén implementadas
-> o verificadas. Consulte [`verificacion.md`](verificacion.md) para el estado
-> de cada escenario.
+> **Estado de verificación:** hay lógica, interfaz y pruebas automatizadas en el
+> repositorio. `flutter analyze` y `flutter test` pasaron en la revisión actual.
+> Las pruebas manuales de aceptación aún están pendientes; en particular, la
+> mensajería en tiempo real debe verificarse con dos dispositivos reales.
+> Consulte [`verificacion.md`](verificacion.md); no se presentan resultados ni
+> capturas manuales que no se hayan obtenido.
 
 ## Tecnologías y servicios
 
 - **Flutter y Dart:** aplicación multiplataforma y lenguaje de la lógica.
-- **Supabase (`supabase_flutter`):** autenticación, persistencia y sincronización
-  prevista para eventos y mensajes. El plan gratuito es suficiente para un
-  prototipo académico de bajo tráfico; sus cuotas y condiciones pueden cambiar
-  y no ofrecen garantía de disponibilidad de producción.
-- **OpenStreetMap (`flutter_map`):** representación prevista de mapas con
-  cartografía abierta y sin una licencia de mapas comercial para el prototipo.
-  Los servidores públicos de teselas tienen políticas y límites de uso: se
-  debe atribuir correctamente el mapa y respetar las condiciones del proveedor.
-- **Geolocator:** acceso a ubicación del dispositivo, sujeto al permiso del
-  usuario y a la disponibilidad del GPS.
-- **sensors_plus:** lectura prevista de acelerómetro y sensores compatibles.
-- **HTTP (`http`):** solicitudes a un proveedor de clima. El proveedor y su
-  endpoint todavía no constan en la implementación disponible; se recomienda
-  un plan gratuito adecuado al uso académico, revisando límites y atribución.
-- **UUID (`uuid`):** identificadores únicos para registros locales/remotos.
+- **Supabase (`supabase_flutter`):** persistencia y streams de eventos,
+  posiciones y mensajes. Su nivel gratuito reduce el costo de un prototipo
+  académico de bajo tráfico; cuotas, condiciones y disponibilidad pueden
+  cambiar y no constituyen una garantía para producción.
+- **OpenStreetMap (`flutter_map`):** mapa base con teselas de
+  `tile.openstreetmap.org`. La cartografía abierta evita contratar un proveedor
+  comercial para la demostración. Las teselas públicas están sujetas a su
+  política de uso y requieren atribución; no son un servicio ilimitado ni con
+  SLA.
+- **Geolocator:** acceso a ubicación, sujeto al permiso y a la disponibilidad
+  de GPS del dispositivo.
+- **sensors_plus:** lecturas del acelerómetro físico.
+- **Open-Meteo (`http`):** clima actual sin clave para el uso gratuito
+  compatible con sus condiciones; el cliente reintenta errores transitorios y
+  limita los intentos. Revise las condiciones de uso y atribución del proveedor
+  antes de distribuir la aplicación.
+- **UUID (`uuid`):** identificadores de eventos.
 
 El uso de planes gratuitos reduce el costo de desarrollo y demostración, no
 elimina límites, requisitos de red, atribución, privacidad ni la necesidad de
 un plan alternativo ante interrupciones. Cumbre SOS no sustituye los servicios
 oficiales de emergencia.
 
-## Arquitectura prevista: MVVM
+## Arquitectura MVVM
 
-- **View:** pantallas Flutter; presenta el estado y envía acciones, sin
-  inicializar servicios de plataforma.
-- **ViewModel:** `SessionViewModel` mantiene el estado de una sesión y expone
-  operaciones para la vista. El contrato de integración define roles,
-  lecturas del sensor, cuenta regresiva, alertas, posiciones, clima e historial.
+- **View:** pantallas en `lib/views/` y componentes en `lib/widgets/`; presentan
+  el estado y envían acciones al ViewModel.
+- **ViewModel:** `SessionViewModel` (`lib/viewmodels/`) mantiene una sesión por
+  rol, coordina operaciones y publica el estado observable.
 - **Model:** modelos inmutables de dominio como `FallEvent`, `GeoPoint`,
-  `Weather` y `ChatMessage`.
-- **Repository y servicios:** el repositorio gestiona datos/sincronización;
-  servicios separados encapsulan sensores, ubicación, clima y Supabase.
+  `Weather` y `ChatMessage` en `lib/models/session.dart`.
+- **Repository y servicios:** `SessionRepository` abstrae persistencia y
+  streams; `lib/services/` encapsula sensores, ubicación y clima.
 
-La vista escucha el `SessionViewModel` con `ListenableBuilder`, inicia una
-sesión una vez y la cierra con `endSession()` al salir. El ViewModel y las
-dependencias deben liberarse al terminar. Esta estructura es la interfaz
-acordada; las clases concretas aún no están en este checkout.
+Las vistas escuchan el ViewModel, que inicializa el repositorio cuando se
+inicia una sesión y libera suscripciones/timers al salir mediante
+`endSession()`. El contrato de integración y las interfaces públicas están en
+[`lib/core/integration_contract.md`](lib/core/integration_contract.md).
 
-## Detector de caída y simulador (diseño acordado)
+## Detector de caída y simulador
 
 La magnitud de aceleración se calcula a partir de los tres ejes:
 
 `sqrt(x² + y² + z²)` en m/s².
 
-En reposo, la magnitud debe aproximarse a la gravedad terrestre
-(aproximadamente 9,8 m/s²). Un impacto aislado no basta para declarar una caída:
-el detector debe observar una fase de caída libre y un impacto dentro de una
-ventana temporal configurable (`FallDetector`). Los umbrales concretos deben
-validarse contra la implementación y dispositivos reales antes de usarse como
-sistema de seguridad.
+En reposo, la magnitud se aproxima a la gravedad terrestre (9,8 m/s²). Un
+impacto aislado no declara una caída: `FallDetector` exige primero una lectura
+inferior al umbral de caída libre (3 m/s² por defecto) y luego una lectura de
+impacto (22 m/s² por defecto) dentro de una ventana de 1 segundo. Los umbrales
+son configurables en el detector; deben validarse con distintos dispositivos y
+no convierten la app en un sistema certificado de seguridad.
 
-El simulador debe cambiar la fuente a `simulated` y alimentar el mismo detector
-que procesa el acelerómetro real. No debe mantener una segunda implementación
-de las reglas de detección. La interfaz prevista permite ajustar una lectura y
-generar una secuencia simulada; el cambio de fuente se bloquea durante una
+El simulador cambia la fuente a `simulated` y alimenta el mismo `FallDetector`
+que procesa el acelerómetro real. `simulateFall()` emite una lectura de caída
+libre y posteriormente un impacto; cambiar la fuente se bloquea durante una
 cuenta regresiva.
 
-Ante una posible caída, la cuenta prevista dura 20 segundos. “Estoy bien”
-cancela y registra la resolución; si no hay respuesta, se confirma la alerta.
-La publicación periódica de posiciones prevista es cada 15 segundos mientras
-la sesión siga activa, y debe detenerse al salir.
+Ante una posible caída, la cuenta dura 20 segundos. “Estoy bien” cancela y
+registra la resolución; si no hay respuesta, se confirma y registra la alerta.
+La sesión del andinista publica posiciones cada 15 segundos y cancela el
+seguimiento al cerrarse.
 
 ## Configuración de Supabase
 
-1. Cree un proyecto Supabase y configure las tablas, políticas de seguridad
-   (RLS) y autenticación que requiera el backend.
-2. Obtenga la **URL del proyecto** y la **clave pública `anon`/publishable**.
+1. Cree un proyecto Supabase. El repositorio espera estas tablas, con `id` como
+   clave primaria y `created_at` ordenable:
+   - `positions`: `id` (UUID con valor predeterminado),
+     `created_at` (timestamp con valor predeterminado), `latitude`,
+     `longitude`, `accuracy`.
+   - `messages`: `id` (UUID con valor predeterminado), `created_at` (timestamp
+     con valor predeterminado), `sender`, `body`.
+   - `fall_events`: `id` (UUID), `created_at` (timestamp), `source`, `status`,
+     `latitude` y `longitude` (coordenadas opcionales).
+2. Habilite Realtime para las tres tablas. Configure RLS y políticas de lectura
+   e inserción de acuerdo con la identidad/autorización que vaya a usar; el
+   cliente anon no debe recibir acceso amplio a datos personales en una
+   publicación real.
+3. Obtenga la **URL del proyecto** y la **clave pública `anon`/publishable**.
    Son valores de cliente, no sustituyen las políticas RLS.
-3. No incluya contraseñas, claves privadas ni `service_role` en la app, el
+4. La aplicación valida que la URL use HTTPS y que la clave tenga formato de
+   clave pública (`sb_publishable_` o JWT con `role: anon`). No incluya
+   contraseñas, claves privadas ni `service_role` en la app, el
    repositorio, capturas o argumentos guardados en scripts. `service_role`
    omite RLS y solo debe usarse en un entorno de servidor seguro.
-4. Proporcione los valores al ejecutar mediante `--dart-define`:
+5. Proporcione los valores al ejecutar mediante `--dart-define`:
 
 ```powershell
 flutter run `
@@ -114,8 +126,10 @@ flutter test
 flutter run
 ```
 
-Las pruebas de funciones que dependen de permisos, GPS o dos usuarios deben
-complementarse con pruebas manuales en dispositivos; registrar únicamente
+Las pruebas automatizadas cubren el detector, simulador, cuenta regresiva,
+resoluciones, seguimiento, errores/reintentos y actualización de historial.
+Los permisos reales de GPS, sensores físicos y comunicación entre dos
+dispositivos deben complementarse con pruebas manuales; registrar únicamente
 resultados realmente observados en [`verificacion.md`](verificacion.md).
 
 ## Compilar APK release

@@ -5,10 +5,10 @@ import '../core/theme/app_theme.dart';
 import '../models/session.dart';
 import 'expedition_panel.dart';
 
-/// Sección de chat cronológico compartida entre andinista y rescatista.
+/// Chat cronológico refinado compartido entre andinista y rescatista.
 ///
-/// Diferencia visualmente mensajes propios, mensajes recibidos y mensajes
-/// automáticos del sistema, respetando teclado, padding y pantallas pequeñas.
+/// Separa visualmente mensajes propios, recibidos y avisos discretos del sistema,
+/// manteniendo comportamiento limpio del teclado y espacio para la navegación flotante.
 class ChatSection extends StatefulWidget {
   const ChatSection({
     super.key,
@@ -17,6 +17,7 @@ class ChatSection extends StatefulWidget {
     required this.onSend,
     this.isSending = false,
     this.errorMessage,
+    this.bottomReservedHeight = 0,
   });
 
   final Role currentRole;
@@ -24,6 +25,9 @@ class ChatSection extends StatefulWidget {
   final Future<void> Function(String body) onSend;
   final bool isSending;
   final String? errorMessage;
+
+  /// Espacio reservado inferior cuando hay barra de navegación flotante visible.
+  final double bottomReservedHeight;
 
   @override
   State<ChatSection> createState() => _ChatSectionState();
@@ -85,7 +89,7 @@ class _ChatSectionState extends State<ChatSection> {
       children: [
         if (widget.errorMessage != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: StateNoticeBanner(
               message: widget.errorMessage!,
               severity: NoticeSeverity.error,
@@ -96,29 +100,30 @@ class _ChatSectionState extends State<ChatSection> {
               ? _EmptyChatState(role: widget.currentRole)
               : ListView.separated(
                   controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   itemCount: widget.messages.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final msg = widget.messages[index];
+                    final prevSender = index > 0
+                        ? widget.messages[index - 1].sender
+                        : null;
                     return _MessageTile(
                       message: msg,
                       currentRole: widget.currentRole,
+                      showSenderHeader: prevSender != msg.sender,
                     );
                   },
                 ),
         ),
         Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surfacePanel,
-            border: Border(
-              top: BorderSide(color: AppColors.borderSubtle, width: 1),
-            ),
+          color: AppColors.ivory,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            10 + widget.bottomReservedHeight,
           ),
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -129,29 +134,28 @@ class _ChatSectionState extends State<ChatSection> {
                   maxLines: 3,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _handleSubmit(),
+                  style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(
-                    hintText: 'Escribir mensaje de coordinación...',
+                    hintText: 'Escribe un mensaje...',
                     contentPadding: EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
+                      horizontal: 18,
+                      vertical: 12,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               SizedBox(
-                height: 46,
+                height: 48,
                 width: 48,
                 child: FilledButton(
                   onPressed: busy ? null : _handleSubmit,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.forestGreen,
-                    foregroundColor: AppColors.inkOnDark,
+                    backgroundColor: AppColors.pineGreen,
+                    foregroundColor: AppColors.ivory,
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(48, 46),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    ),
+                    minimumSize: const Size(48, 48),
+                    shape: const CircleBorder(),
                   ),
                   child: busy
                       ? const SizedBox(
@@ -159,10 +163,10 @@ class _ChatSectionState extends State<ChatSection> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppColors.inkOnDark,
+                            color: AppColors.ivory,
                           ),
                         )
-                      : const Icon(Icons.send_rounded, size: 20),
+                      : const Icon(Icons.arrow_upward_rounded, size: 22),
                 ),
               ),
             ],
@@ -181,43 +185,49 @@ class _EmptyChatState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final counterpart =
-        role == Role.andinista ? 'el rescatista' : 'el andinista';
+        role == Role.andinista ? 'el equipo de rescate' : 'el andinista';
 
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 40).clamp(0.0, double.infinity),
+              minHeight: (constraints.maxHeight - 48).clamp(
+                0.0,
+                double.infinity,
+              ),
             ),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      border: Border.all(color: AppColors.borderSubtle),
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(
+                      color: AppColors.sageTint,
+                      shape: BoxShape.circle,
                     ),
                     child: const Icon(
-                      Icons.forum_outlined,
-                      size: 28,
-                      color: AppColors.forestGreen,
+                      Icons.chat_bubble_outline_rounded,
+                      size: 24,
+                      color: AppColors.pineGreen,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     'Sin mensajes todavía',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'Envía un mensaje para comunicarte con $counterpart. Las alertas automáticas del sistema también aparecerán aquí.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 280),
+                    child: Text(
+                      'Coordina directamente con $counterpart. Los avisos del sistema aparecerán aquí.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ],
               ),
@@ -233,10 +243,12 @@ class _MessageTile extends StatelessWidget {
   const _MessageTile({
     required this.message,
     required this.currentRole,
+    required this.showSenderHeader,
   });
 
   final ChatMessage message;
   final Role currentRole;
+  final bool showSenderHeader;
 
   bool get _isSystem {
     final normalized = message.sender.trim().toLowerCase();
@@ -272,138 +284,114 @@ class _MessageTile extends StatelessWidget {
           lower.contains('confirmada') ||
           lower.contains('asistencia');
 
-      final bgColor = isCritical ? AppColors.redTint : AppColors.surfaceMuted;
-      final borderColor =
-          isCritical ? AppColors.alertRed : AppColors.borderStrong;
-      final accentColor =
-          isCritical ? AppColors.alertRed : AppColors.forestGreen;
-
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-          border: Border.all(color: borderColor.withValues(alpha: 0.7)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              isCritical ? Icons.sos_rounded : Icons.verified_user_outlined,
-              size: 18,
-              color: accentColor,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'MENSAJE DEL SISTEMA',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: accentColor,
-                        ),
-                      ),
-                      Text(
-                        _formatTime(message.createdAt),
-                        style: AppTheme.telemetryMono(
-                          fontSize: 11,
-                          color: AppColors.inkSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    message.body,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.inkPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final alignment = _isMine ? Alignment.centerRight : Alignment.centerLeft;
-    final bubbleColor =
-        _isMine ? AppColors.forestGreen : AppColors.surfacePanel;
-    final textColor = _isMine ? AppColors.inkOnDark : AppColors.inkPrimary;
-    final metaColor = _isMine ? AppColors.inkOnDarkMuted : AppColors.inkMuted;
-
-    return Align(
-      alignment: alignment,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
+      return Center(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: bubbleColor,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(AppTheme.radiusMd),
-              topRight: const Radius.circular(AppTheme.radiusMd),
-              bottomLeft: Radius.circular(
-                _isMine ? AppTheme.radiusMd : 2,
-              ),
-              bottomRight: Radius.circular(
-                _isMine ? 2 : AppTheme.radiusMd,
-              ),
-            ),
-            border: _isMine
-                ? null
-                : Border.all(color: AppColors.borderSubtle, width: 1),
+            color: isCritical ? AppColors.redTint : AppColors.surfaceSoft,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           ),
-          child: Column(
-            crossAxisAlignment:
-                _isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _isMine ? 'Tú · $_senderDisplay' : _senderDisplay,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: metaColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _formatTime(message.createdAt),
-                    style: AppTheme.telemetryMono(
-                      fontSize: 10,
-                      color: metaColor,
-                    ),
-                  ),
-                ],
+              Icon(
+                isCritical
+                    ? Icons.warning_amber_rounded
+                    : Icons.check_circle_outline_rounded,
+                size: 15,
+                color: isCritical ? AppColors.emergencyRed : AppColors.pineGreen,
               ),
-              const SizedBox(height: 4),
-              Text(
-                message.body,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.38,
-                  color: textColor,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '${message.body}  ·  ${_formatTime(message.createdAt)}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isCritical
+                        ? AppColors.emergencyRed
+                        : AppColors.inkSecondary,
+                  ),
                 ),
               ),
             ],
           ),
         ),
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment:
+          _isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        if (showSenderHeader && !_isMine)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 4),
+            child: Text(
+              _senderDisplay,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.inkMuted,
+              ),
+            ),
+          ),
+        Align(
+          alignment: _isMine ? Alignment.centerRight : Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+            ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(15, 11, 15, 10),
+              decoration: BoxDecoration(
+                color: _isMine ? AppColors.pineGreen : AppColors.surfacePure,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(18),
+                  topRight: const Radius.circular(18),
+                  bottomLeft: Radius.circular(_isMine ? 18 : 5),
+                  bottomRight: Radius.circular(_isMine ? 5 : 18),
+                ),
+                border: _isMine
+                    ? null
+                    : Border.all(color: AppColors.dividerSubtle, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: _isMine
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    message.body,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 14.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                      color: _isMine ? AppColors.ivory : AppColors.graphite,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatTime(message.createdAt),
+                    style: AppTheme.telemetryMono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: _isMine
+                          ? AppColors.inkOnDarkMuted
+                          : AppColors.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

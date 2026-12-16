@@ -1,13 +1,14 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../models/session.dart';
 
-/// Alerta persistente de posible caída del andinista.
+/// Banner persistente de posible caída con indicador circular de cuenta regresiva.
 ///
-/// Permanece visible sobre la navegación activa incluso si el usuario cambia
-/// a la sección de chat durante la cuenta regresiva de 20 segundos.
+/// Se conecta directamente a `alertState` y `secondsLeft` del ViewModel y
+/// permanece visible incluso si el usuario cambia a Chat durante la cuenta.
 class FallAlertBanner extends StatelessWidget {
   const FallAlertBanner({
     super.key,
@@ -31,210 +32,294 @@ class FallAlertBanner extends StatelessWidget {
     }
 
     if (alertState == AlertState.cancelled) {
-      return Container(
-        width: double.infinity,
-        color: AppColors.secondaryGreen,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: const Row(
-          children: [
-            Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppColors.inkOnDark,
-              size: 18,
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Confirmaste que estás bien. Alerta cancelada.',
-                style: TextStyle(
-                  color: AppColors.inkOnDark,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (alertState == AlertState.confirmed) {
-      return Container(
-        width: double.infinity,
-        color: AppColors.alertRed,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: const Row(
-          children: [
-            Icon(
-              Icons.sos_rounded,
-              color: AppColors.inkOnDark,
-              size: 24,
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'ALERTA DE CAÍDA CONFIRMADA',
-                    style: TextStyle(
-                      color: AppColors.inkOnDark,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Se notificó al equipo de rescate con tu última posición disponible.',
-                    style: TextStyle(
-                      color: AppColors.inkOnDark,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // AlertState.countdown
-    final clampedSeconds = secondsLeft.clamp(0, totalSeconds);
-    final progress = totalSeconds > 0 ? clampedSeconds / totalSeconds : 0.0;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
-
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.alertRed,
-        border: Border(
-          bottom: BorderSide(color: Color(0xFF7B1A24), width: 2),
-        ),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        14,
-        keyboardOpen ? 8 : 12,
-        14,
-        keyboardOpen ? 8 : 12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.pineGreen,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          ),
+          child: const Row(
             children: [
-              Container(
-                padding: EdgeInsets.all(keyboardOpen ? 5 : 7),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                ),
-                child: Icon(
-                  Icons.warning_rounded,
-                  color: AppColors.inkOnDark,
-                  size: keyboardOpen ? 18 : 22,
-                ),
+              Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.sageGreen,
+                size: 18,
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'POSIBLE CAÍDA DETECTADA',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.inkOnDark,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    if (!keyboardOpen) ...[
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Se enviará alerta automática al rescatista al finalizar la cuenta.',
-                        style: TextStyle(
-                          color: AppColors.inkOnDark,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                ),
                 child: Text(
-                  '${clampedSeconds}s',
-                  style: AppTheme.telemetryNumber(
-                    fontSize: keyboardOpen ? 18 : 22,
-                    color: AppColors.inkOnDark,
+                  'Confirmaste que estás bien. Alerta cancelada.',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    color: AppColors.ivory,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: keyboardOpen ? 6 : 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 5,
-              backgroundColor: Colors.black.withValues(alpha: 0.26),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.inkOnDark,
+        ),
+      );
+    }
+
+    if (alertState == AlertState.confirmed) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.emergencyRed,
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.emergencyRed.withValues(alpha: 0.28),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-            ),
+            ],
           ),
-          SizedBox(height: keyboardOpen ? 8 : 10),
-          SizedBox(
-            height: keyboardOpen ? 46 : 52,
-            child: FilledButton.icon(
-              onPressed: isBusy ? null : onConfirmSafe,
-              icon: isBusy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: AppColors.alertRed,
+          child: const Row(
+            children: [
+              Icon(Icons.sos_rounded, color: AppColors.ivory, size: 26),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Alerta de caída enviada',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        color: AppColors.ivory,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
                       ),
-                    )
-                  : const Icon(Icons.check_circle_rounded, size: 22),
-              label: const Text(
-                'Estoy bien',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.2,
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'El equipo de rescate fue notificado con tu última ubicación disponible.',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        color: AppColors.ivory,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.snowBackground,
-                foregroundColor: AppColors.alertRed,
-                disabledBackgroundColor:
-                    AppColors.snowBackground.withValues(alpha: 0.7),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // AlertState.countdown — protagonismo visual a la cuenta regresiva circular
+    final clampedSeconds = secondsLeft.clamp(0, totalSeconds);
+    final progress = totalSeconds > 0 ? clampedSeconds / totalSeconds : 0.0;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, keyboardOpen ? 4 : 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.emergencyRed,
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.emergencyRed.withValues(alpha: 0.30),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          keyboardOpen ? 10 : 16,
+          16,
+          keyboardOpen ? 10 : 16,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _CircularCountdownRing(
+                  secondsLeft: clampedSeconds,
+                  progress: progress,
+                  size: keyboardOpen ? 56 : 74,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Posible caída detectada',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          color: AppColors.ivory,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (!keyboardOpen) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Se notificará al rescatista cuando la cuenta llegue a cero.',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            color: AppColors.ivory.withValues(alpha: 0.9),
+                            fontSize: 12.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: keyboardOpen ? 10 : 14),
+            SizedBox(
+              height: keyboardOpen ? 46 : 54,
+              child: FilledButton.icon(
+                onPressed: isBusy ? null : onConfirmSafe,
+                icon: isBusy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.emergencyRed,
+                        ),
+                      )
+                    : const Icon(Icons.check_circle_rounded, size: 22),
+                label: const Text(
+                  'Estoy bien',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.ivory,
+                  foregroundColor: AppColors.emergencyRed,
+                  disabledBackgroundColor:
+                      AppColors.ivory.withValues(alpha: 0.72),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  ),
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CircularCountdownRing extends StatelessWidget {
+  const _CircularCountdownRing({
+    required this.secondsLeft,
+    required this.progress,
+    required this.size,
+  });
+
+  final int secondsLeft;
+  final double progress;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size.square(size),
+            painter: _CountdownRingPainter(progress: progress),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$secondsLeft',
+                style: AppTheme.telemetryNumber(
+                  fontSize: size >= 70 ? 25 : 20,
+                  color: AppColors.ivory,
+                ),
+              ),
+              Text(
+                'seg',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ivory.withValues(alpha: 0.85),
+                  height: 1.0,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+}
+
+class _CountdownRingPainter extends CustomPainter {
+  const _CountdownRingPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.095;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - stroke) / 2;
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..color = AppColors.ivory
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CountdownRingPainter oldDelegate) {
+    return oldDelegate.progress != progress;
   }
 }

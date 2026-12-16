@@ -1,33 +1,33 @@
 import 'package:flutter/material.dart';
 
-/// Paleta oficial de expedición de Cumbre SOS.
-///
-/// Colores de alta legibilidad pensados para monitoreo de alta montaña
-/// en Cotopaxi y Chimborazo.
+/// Paleta definitiva de Cumbre SOS: aventura moderna de alta montaña
+/// con identidad geográfica inmersiva.
 abstract final class AppColors {
-  // Colores principales obligatorios
-  static const Color forestGreen = Color(0xFF143D35);
-  static const Color secondaryGreen = Color(0xFF204D42);
-  static const Color snowBackground = Color(0xFFF2F3EE);
-  static const Color expeditionOrange = Color(0xFFC34C23);
-  static const Color alertRed = Color(0xFFAE2937);
+  // Colores oficiales de marca
+  static const Color pineGreen = Color(0xFF173E37);
+  static const Color ivory = Color(0xFFF6F5F0);
+  static const Color sageGreen = Color(0xFFA9BAA9);
+  static const Color coral = Color(0xFFD86445);
+  static const Color graphite = Color(0xFF182723);
+  static const Color emergencyRed = Color(0xFFAE2937);
 
-  // Superficies e instrumentos (sin estética Material genérica)
-  static const Color surfacePanel = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFE7EAE2);
-  static const Color surfaceDarkPanel = Color(0xFF0E2B25);
-  static const Color borderSubtle = Color(0xFFCDD4C8);
-  static const Color borderStrong = Color(0xFF9EB0A8);
+  // Superficies y separadores orgánicos
+  static const Color surfacePure = Color(0xFFFFFFFF);
+  static const Color surfaceSoft = Color(0xFFEEECE5);
+  static const Color surfacePineDeep = Color(0xFF112E29);
+  static const Color dividerSubtle = Color(0xFFE1E3DB);
+  static const Color borderSoft = Color(0xFFD4D9D1);
 
-  // Tintas y contraste
-  static const Color inkPrimary = Color(0xFF102520);
-  static const Color inkSecondary = Color(0xFF445B55);
-  static const Color inkMuted = Color(0xFF6B7F79);
-  static const Color inkOnDark = Color(0xFFF2F3EE);
-  static const Color inkOnDarkMuted = Color(0xFFBBD0C9);
+  // Tintas con alto contraste
+  static const Color inkPrimary = graphite;
+  static const Color inkSecondary = Color(0xFF4F625C);
+  static const Color inkMuted = Color(0xFF7B8C86);
+  static const Color inkOnDark = ivory;
+  static const Color inkOnDarkMuted = Color(0xFFC8D5CD);
 
-  // Tintes funcionales suaves (fondos de estado sin gradientes arbitrarios)
-  static const Color greenTint = Color(0xFFE3ECE9);
-  static const Color orangeTint = Color(0xFFF9E9E2);
-  static const Color redTint = Color(0xFFF8E5E7);
+  // Tintes funcionales suaves
+  static const Color pineTint = Color(0xFFE7EFEA);
+  static const Color sageTint = Color(0xFFECF1EC);
+  static const Color coralTint = Color(0xFFFBEDE8);
+  static const Color redTint = Color(0xFFF9E6E8);
 }
